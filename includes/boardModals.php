@@ -386,6 +386,19 @@ if ($need_fetch) {
                     <label>Poznámka / Zadání:</label>
                     <textarea id="mAddReqNote" class="form-control textarea-modern" rows="4"></textarea>
                 </div>
+
+                <?php if (!empty($is_vyvoj) || !empty($is_adm)): ?>
+                <div class="form-group box-modern" style="background:#fff8e8;border:1px solid #f0ad4e;padding:10px 12px;border-radius:4px;">
+                    <label class="checkbox-inline" style="font-weight:bold;padding-left:0;">
+                        <input type="checkbox" id="mAddReqKrabice" style="margin-right:6px;">
+                        <i class="glyphicon glyphicon-inbox text-warning"></i> Hned do krabice od bot
+                    </label>
+                    <p class="help-block small text-muted" style="margin:6px 0 0 0;">
+                        Fyzický vzorek už máme, ale nevíme dodavatele. Poznámka níže (volitelně):
+                    </p>
+                    <input type="text" id="mAddReqKrabiceNote" class="form-control input-sm" placeholder="např. krabice u Vlasty, bez štítku…" style="margin-top:6px;display:none;">
+                </div>
+                <?php endif; ?>
             </div>
             <div class="modal-footer modal-footer-modern">
                 <button type="button" class="btn btn-default" data-dismiss="modal">Zrušit</button>

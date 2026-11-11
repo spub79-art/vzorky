@@ -240,7 +240,9 @@ function collectAddRequestPayload() {
         mj: $('#mAddReqMj').val(),
         poznamka: $('#mAddReqNote').val(),
         zakaznici: $('#mAddReqZakaznici').val() || [],
-        produkty: $('#mAddReqProdukty').length ? ($('#mAddReqProdukty').val() || []) : []
+        produkty: $('#mAddReqProdukty').length ? ($('#mAddReqProdukty').val() || []) : [],
+        krabice: $('#mAddReqKrabice').length && $('#mAddReqKrabice').is(':checked') ? 1 : 0,
+        krabice_poznamka: $('#mAddReqKrabiceNote').length ? ($('#mAddReqKrabiceNote').val() || '') : ''
     };
 }
 
@@ -253,14 +255,32 @@ function resetAddRequestForm() {
     $('#mAddReqNote').val('');
     if ($('#mAddReqZakaznici').length) $('#mAddReqZakaznici').val(null).trigger('change');
     if ($('#mAddReqProdukty').length) $('#mAddReqProdukty').val(null).trigger('change');
+    if ($('#mAddReqKrabice').length) {
+        $('#mAddReqKrabice').prop('checked', false);
+        $('#mAddReqKrabiceNote').val('').hide();
+    }
+}
+
+function resetAddRequestSaveBtn(btn) {
+    if (btn && btn.length) {
+        btn.prop('disabled', false).text('ZALOŽIT POŽADAVEK');
+    }
 }
 
 function handleAddRequestResponse(r, btn, successModal) {
     var msg = (typeof r === 'string') ? r.trim() : '';
     if (msg === 'OK') {
-        $(successModal).modal('hide');
         pendingNewRequest = null;
-        safeReload();
+        // Po úspěchu vždy odblokovat tlačítko — safeReload dřív přeskočil reload,
+        // dokud modal ještě měl class .in (animace hide), a druhé založení šlo jen po F5.
+        resetAddRequestSaveBtn(btn);
+        var $modal = $(successModal);
+        var doReload = function() { safeReload({ forceBoard: true }); };
+        if ($modal.hasClass('in') || $modal.hasClass('show')) {
+            $modal.one('hidden.bs.modal', doReload).modal('hide');
+        } else {
+            doReload();
+        }
         return;
     }
     if (msg.indexOf('EXACT_DUP|') === 0) {
@@ -268,15 +288,13 @@ function handleAddRequestResponse(r, btn, successModal) {
         pendingNewRequest = collectAddRequestPayload();
         $('#dupExistId').text(existId);
         $('#mDuplicateWarning').data('exist-id', existId);
+        resetAddRequestSaveBtn(btn);
         $(successModal).modal('hide');
         $('#mDuplicateWarning').modal('show');
-        if (btn) {
-            btn.prop('disabled', false).text('ZALOŽIT POŽADAVEK');
-        }
         return;
     }
     if (typeof sysAlert === 'function') sysAlert(msg, 'danger'); else alert(msg);
-    if (btn) btn.prop('disabled', false).text('ZALOŽIT POŽADAVEK');
+    resetAddRequestSaveBtn(btn);
 }
 
 function submitAddRequest(extraData, btn) {
@@ -293,6 +311,9 @@ function submitAddRequest(extraData, btn) {
     }
     $.post('includes/ajax_add_request.php', payload, function(r) {
         handleAddRequestResponse(r, btn, '#mAddReq');
+    }).fail(function() {
+        if (typeof sysAlert === 'function') sysAlert('Chyba spojení při zakládání požadavku.', 'danger');
+        resetAddRequestSaveBtn(btn);
     });
 }
 
@@ -300,6 +321,14 @@ function submitAddRequest(extraData, btn) {
 // 3. DELEGOVANÉ UDÁLOSTI A EVENT LISTENERY
 // ==============================================================
 $(document).ready(function() {
+
+    $(document).on('change', '#mAddReqKrabice', function() {
+        if ($(this).is(':checked')) {
+            $('#mAddReqKrabiceNote').show().focus();
+        } else {
+            $('#mAddReqKrabiceNote').hide().val('');
+        }
+    });
 
     // --- Filtry v horní liště ---
     $(document).on('click', '#btnToggleMyTasks', function(e) { e.preventDefault(); filters.myTasks = !filters.myTasks; applyFilters(); });
@@ -591,9 +620,36 @@ $(document).ready(function() {
     });
 
     // --- Práce s nabídkou (Cenotvorba, měny) ---
+    function applyMNNDoprava(val) {
+        var presets = { '10': 1, '15': 1, '20': 1, '25': 1 };
+        var raw = (val === null || val === undefined) ? '' : String(val).replace(',', '.').trim();
+        $('#mNNDopravaHint').remove();
+        if (!raw || !(parseFloat(raw) > 0)) {
+            $('#mNNDoprava, #mNNDopravaCustom').val('');
+            $('#mNNDopravaCustomWrapper').hide();
+            return;
+        }
+        var num = parseFloat(raw);
+        var key = (Math.abs(num - Math.round(num)) < 0.001) ? String(Math.round(num)) : '';
+        if (key && presets[key]) {
+            $('#mNNDoprava').val(key);
+            $('#mNNDopravaCustom').val('');
+            $('#mNNDopravaCustomWrapper').hide();
+        } else {
+            $('#mNNDoprava').val('custom');
+            $('#mNNDopravaCustom').val(num);
+            $('#mNNDopravaCustomWrapper').show();
+        }
+        $('#mNNDopravaWrapper').prepend(
+            '<div id="mNNDopravaHint" class="small" style="color:#337ab7;margin-bottom:6px;">' +
+            '<i class="glyphicon glyphicon-info-sign"></i> Aktuálně nastaveno: <strong>' +
+            String(num).replace('.', ',') + ' Kč/MJ</strong></div>'
+        );
+    }
+
     $(document).on('click', '.btn-edit-offer', function() {
         var b = $(this);
-        $('#mNN').modal('show').attr('data-mode', 'edit');
+        $('#mNN').attr('data-mode', 'edit');
         $('#mNN .modal-title').html('<i class="glyphicon glyphicon-pencil"></i> Upravit nabídku');
         $('#mNNSave').text('ULOŽIT ZMĚNY').addClass('btn-warning').removeClass('btn-primary');
         $('#mNNId').val(b.data('id'));
@@ -606,10 +662,12 @@ $(document).ready(function() {
         if (b.data('moq-qty') !== "") $('#mNNMoqMjWrapper').show(); else $('#mNNMoqMjWrapper').hide();
         $('#mNNBezCenyWrapper').hide();
         $('#mNNCena').prop('disabled', false);
+        $('#mNN').data('pending-dopravne', b.data('dopravne'));
+        $('#mNN').modal('show');
     });
 
     $(document).on('click', '.btn-add-offer', function() {
-        $('#mNN').attr('data-mode', 'add').modal('show');
+        $('#mNN').attr('data-mode', 'add').data('pending-dopravne', null);
         $('#mNN .modal-title').html('<i class="glyphicon glyphicon-plus"></i> Nová nabídka');
         $('#mNNSave').text('Uložit nabídku').addClass('btn-primary').removeClass('btn-warning');
         $('#mNNId').val($(this).data('id'));
@@ -620,6 +678,7 @@ $(document).ready(function() {
         $('#mNNBezCeny').prop('checked', false);
         $('#mNNBezCenyWrapper').show();
         toggleMNNBezCeny();
+        $('#mNN').modal('show');
     });
 
     function toggleMNNBezCeny() {
@@ -650,9 +709,24 @@ $(document).ready(function() {
     });
 
     $('#mNN').on('show.bs.modal', function () {
-        $('#mNNDoprava, #mNNDopravaCustom').val('');
-        $('#mNNDopravaWrapper, #mNNDopravaCustomWrapper, #mNNKurzInfo').hide();
-        if ($(this).attr('data-mode') === 'add') $('#mNNMena').val('CZK');
+        var mode = $(this).attr('data-mode');
+        $('#mNNDopravaHint').remove();
+        if (mode === 'add') {
+            $('#mNNDoprava, #mNNDopravaCustom').val('');
+            $('#mNNDopravaWrapper, #mNNDopravaCustomWrapper, #mNNKurzInfo').hide();
+            $('#mNNMena').val('CZK');
+            return;
+        }
+        // edit: předvyplnit dopravné z nabídky
+        var pending = $(this).data('pending-dopravne');
+        applyMNNDoprava(pending);
+        var cena = parseFloat($('#mNNCena').val()) || 0;
+        if (cena > 0) {
+            $('#mNNDopravaWrapper').show();
+        } else {
+            $('#mNNDopravaWrapper').hide();
+        }
+        $('#mNNCena, #mNNMena').trigger('change');
     });
 
     $(document).on('input', '#mNNMoqQty', function() {
@@ -741,6 +815,9 @@ $(document).ready(function() {
         btn.prop('disabled', true).text('Zakládám...');
         $.post('includes/ajax_add_request.php', payload, function(r) {
             handleAddRequestResponse(r, btn, '#mAddReq');
+        }).fail(function() {
+            if (typeof sysAlert === 'function') sysAlert('Chyba spojení při zakládání požadavku.', 'danger');
+            resetAddRequestSaveBtn(btn);
         });
     });
 
@@ -776,6 +853,90 @@ $(document).ready(function() {
             }
             $('#mQtyNote').modal('hide'); btn.prop('disabled', false).text('Potvrdit schválení'); safeReload();
         });
+    });
+
+    $(document).on('click', '.btn-mark-sample-arrived', function(e) {
+        e.preventDefault();
+        var btn = $(this);
+        var id = btn.data('id');
+        sysConfirm('Označit, že fyzický vzorek dorazil? (nezávislé na stavu nabídky)', function() {
+            btn.prop('disabled', true).html('<i class="glyphicon glyphicon-refresh spinning"></i>');
+            $.post('includes/ajax_mark_sample_arrived.php', { id: id }, function(r) {
+                var msg = (typeof r === 'string') ? r.trim() : '';
+                if (msg && msg !== 'OK') {
+                    if (typeof sysAlert === 'function') sysAlert(msg, 'danger'); else alert(msg);
+                }
+                safeReload();
+            }).fail(function() {
+                if (typeof sysAlert === 'function') sysAlert('Chyba spojení.', 'danger');
+                safeReload();
+            });
+        }, 'Ano, dorazil', 'btn-primary');
+    });
+
+    $(document).on('click', '.btn-krabice-add', function(e) {
+        e.preventDefault();
+        var reqId = $(this).data('req');
+        sysPrompt('Krabice od bot — fyzický vzorek bez známého dodavatele.<br><small class="text-muted">Volitelná poznámka (štítek, kde leží…)</small>', function(note) {
+            $.post('includes/ajax_krabice.php', { action: 'add', req_id: reqId, poznamka: note || '' }, function(r) {
+                var msg = (typeof r === 'string') ? r.trim() : '';
+                if (msg && msg !== 'OK') {
+                    if (typeof sysAlert === 'function') sysAlert(msg, 'danger'); else alert(msg);
+                    return;
+                }
+                safeReload();
+            });
+        });
+    });
+
+    $(document).on('click', '.btn-krabice-assign', function(e) {
+        e.preventDefault();
+        var reqId = $(this).data('req');
+        var $sel = $(this).closest('.rd-krabice-actions').find('.rd-krabice-offer-select');
+        var offerId = $sel.val();
+        if (!offerId) {
+            if (typeof sysAlert === 'function') sysAlert('Vyberte nabídku.', 'warning');
+            return;
+        }
+        var label = $sel.find('option:selected').text();
+        sysConfirm('Přiřadit vzorek z krabice k nabídce <b>' + $('<div>').text(label).html() + '</b>?', function() {
+            $.post('includes/ajax_krabice.php', { action: 'assign', req_id: reqId, offer_id: offerId }, function(r) {
+                var msg = (typeof r === 'string') ? r.trim() : '';
+                if (msg && msg !== 'OK') {
+                    if (typeof sysAlert === 'function') sysAlert(msg, 'danger'); else alert(msg);
+                    return;
+                }
+                safeReload();
+            });
+        }, 'Přiřadit', 'btn-success');
+    });
+
+    $(document).on('click', '.btn-krabice-discard', function(e) {
+        e.preventDefault();
+        var reqId = $(this).data('req');
+        sysPrompt('Vyřadit vzorek z krabice od bot?<br><small class="text-muted">Volitelný důvod (nerozklíčováno → koš)</small>', function(note) {
+            $.post('includes/ajax_krabice.php', { action: 'discard', req_id: reqId, poznamka: note || '' }, function(r) {
+                var msg = (typeof r === 'string') ? r.trim() : '';
+                if (msg && msg !== 'OK') {
+                    if (typeof sysAlert === 'function') sysAlert(msg, 'danger'); else alert(msg);
+                    return;
+                }
+                safeReload();
+            });
+        });
+    });
+
+    $(document).on('click', '.krabice-row, .krabice-row .btn-open-req-detail', function(e) {
+        var $row = $(this).closest('.krabice-row');
+        var id = $row.data('req-id') || $(this).data('id');
+        if (!id) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof openRequestDetail === 'function') {
+            openRequestDetail(id);
+        } else {
+            window.location.href = 'index.php?Pozadavek=1&req_id=' + id;
+        }
     });
 
     $(document).on('click', '.btn-wf-direct, .btn-wf-check', function(e) {

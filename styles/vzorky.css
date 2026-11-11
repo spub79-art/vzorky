@@ -553,6 +553,32 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 	50% { box-shadow: 0 0 0 4px rgba(217, 83, 79, 0); }
 }
 
+/* Krabice od bot */
+.rd-krabice-panel {
+	border: 1px solid #e8d5a3;
+	border-left: 4px solid #f0ad4e;
+	border-radius: 4px;
+	background: #fffbf0;
+	padding: 10px 12px;
+	margin: 0 0 14px;
+	font-size: 13px;
+}
+.rd-krabice-prirazeno {
+	border-color: #c3e6cb;
+	border-left-color: #5cb85c;
+	background: #f4fff6;
+}
+.rd-krabice-vyrazeno {
+	border-color: #ddd;
+	border-left-color: #999;
+	background: #f7f7f7;
+	opacity: 0.85;
+}
+.rd-krabice-head { margin-bottom: 6px; }
+.rd-krabice-actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.krabice-table tbody tr:hover { background: #fff8e8; }
+.krabice-row-vyrazeno { opacity: 0.7; }
+
 .rd-offers-grid {
 	display: grid;
 	grid-template-columns: repeat(2, 1fr);

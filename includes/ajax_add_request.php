@@ -77,6 +77,29 @@ if (mysqli_query($conn, $sql)) {
                 VALUES ($new_req_id, 0, 'zalozeni', $uid, '$zadavatel_jmeno_db', '$log_text')";
     mysqli_query($conn, $log_sql);
 
+    // Volitelně hned do Krabice od bot (fyzický vzorek, neznámý dodavatel)
+    if (!empty($_POST['krabice']) && (!empty($_SESSION['vyvoj']) || !empty($_SESSION['adm']))) {
+        include_once(__DIR__ . '/krabice_helpers.php');
+        if (krabice_has_columns($conn)) {
+            $krabice_pozn = trim($_POST['krabice_poznamka'] ?? '');
+            $krabice_pozn_sql = mysqli_real_escape_string($conn, mb_substr($krabice_pozn, 0, 500));
+            mysqli_query($conn, "UPDATE pozadavky SET
+                krabice_stav = 'aktivni',
+                krabice_datum = CURDATE(),
+                krabice_poznamka = " . ($krabice_pozn_sql !== '' ? "'$krabice_pozn_sql'" : 'NULL') . ",
+                krabice_id_nabidka = NULL,
+                krabice_uzavreno = NULL
+                WHERE id = $new_req_id");
+            $hist = 'Krabice od bot: fyzický vzorek (neznámý dodavatel) · při založení';
+            if ($krabice_pozn !== '') {
+                $hist .= ' — ' . $krabice_pozn;
+            }
+            $hist_esc = mysqli_real_escape_string($conn, $hist);
+            mysqli_query($conn, "INSERT INTO historie_pozadavku (id_pozadavek, id_nabidka, typ_zaznamu, id_user, jmeno_user, text_hodnota)
+                VALUES ($new_req_id, 0, 'status', $uid, '$zadavatel_jmeno_db', '$hist_esc')");
+        }
+    }
+
     // Telegram notifikace (zachována, jen ošetřena proti prázdné poznámce)
     include_once("telegram.php");
     $sur_nazev = "Neznámá surovina";
@@ -85,21 +108,24 @@ if (mysqli_query($conn, $sql)) {
         $sur_nazev = $r_sur['nazev'];
     }
 
+    $esc = function_exists('telegram_escape') ? 'telegram_escape' : 'htmlspecialchars';
     $prio_text = ($priorita == 1) ? "🚨 URGENTNÍ" : "Normální";
     $msg = "🆕 <b>NÁKUP: Byl zadán nový požadavek na surovinu!</b>\n\n";
-    $msg .= "<b>Surovina:</b> " . htmlspecialchars($sur_nazev) . "\n";
+    $msg .= "<b>Surovina:</b> " . $esc($sur_nazev) . "\n";
     $msg .= "<b>Priorita:</b> " . $prio_text . "\n";
-    $msg .= "<b>Zadal/a:</b> " . htmlspecialchars($zadavatel_jmeno) . "\n";
+    $msg .= "<b>Zadal/a:</b> " . $esc($zadavatel_jmeno) . "\n";
     if (!empty($poznamka)) {
-        $msg .= "<b>Zadání:</b> " . htmlspecialchars(trim($poznamka)) . "\n";
+        $msg .= "<b>Zadání:</b> " . $esc(trim($poznamka)) . "\n";
     }
 
-    $is_dev = (strpos($_SERVER['REQUEST_URI'], 'dev-vzorky') !== false);
+    $is_dev = (strpos($_SERVER['REQUEST_URI'] ?? '', 'dev-vzorky') !== false);
     $base_url = $is_dev ? "https://docs.lifefood.eu/dev-vzorky" : "https://docs.lifefood.eu/vzorky";
     $link = $base_url . "/index.php?Pozadavek=1&req_id=" . $new_req_id;
-    $msg .= "\n👉 <a href='" . $link . "'>Otevřít detail požadavku v systému</a>";
+    $msg .= "\n👉 <a href=\"" . htmlspecialchars($link, ENT_QUOTES, 'UTF-8') . "\">Otevřít detail požadavku v systému</a>";
 
-    sendTelegram($msg, 'nakup');
+    if (!sendTelegram($msg, 'nakup') && function_exists('telegram_log')) {
+        telegram_log('ajax_add_request: notifikace nedorazila pro pozadavek #' . (int)$new_req_id);
+    }
 
     file_put_contents('last_change.txt', time());
     echo "OK";

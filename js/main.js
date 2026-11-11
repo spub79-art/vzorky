@@ -283,10 +283,13 @@ $(document).ready(function() {
 
         var finalNote = $('#mNNPozn').val().trim();
         var dopravaVal = $('#mNNDoprava').val();
-
+        var dCena = '';
         if (dopravaVal) {
-            var dCena = (dopravaVal === 'custom') ? $('#mNNDopravaCustom').val() : dopravaVal;
-            if (dCena) { finalNote = "[Dopravné: " + dCena + " Kč/MJ]\n" + finalNote; }
+            dCena = (dopravaVal === 'custom') ? $('#mNNDopravaCustom').val() : dopravaVal;
+        }
+        // Při nové nabídce značku dopravného vložíme do poznámky; při editaci jde zvlášť (nahrazení).
+        if (mode !== 'edit' && dCena) {
+            finalNote = "[Dopravné: " + dCena + " Kč/MJ]\n" + finalNote;
         }
 
         $.post(targetScript, {
@@ -298,7 +301,8 @@ $(document).ready(function() {
             mena: $('#mNNMena').val() || 'CZK',
             moq_qty: $('#mNNMoqQty').val(),
             moq_mj: $('#mNNMoqMj').val(),
-            poznamka_nakup: finalNote
+            poznamka_nakup: finalNote,
+            dopravne: dCena
         }, function(r) {
             if(r.trim() == "OK") { $('#mNN').modal('hide'); safeReload(); }
             else { sysAlert(r, "danger"); }

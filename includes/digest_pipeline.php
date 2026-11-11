@@ -72,18 +72,18 @@ function digest_offer_workflow($st, $has_spec, $has_lab) {
             $actor = 'nakup';
             $actor_label = 'Nákup';
             $dept_actions['nakup'] = 'Potvrdit objednávku vzorku (OBJEDNÁNO)';
-            $dept_next['nakup'] = 'Potvrdit Dorazilo';
+            $dept_next['vyvoj'] = 'Potvrdit Dorazilo';
             $kontext_short = 'čeká Nákup · objednávka';
             break;
         case 11:
-            $actor = 'nakup';
-            $actor_label = 'Nákup';
-            $dept_actions['nakup'] = 'Potvrdit Dorazilo vzorku';
+            $actor = 'vyvoj';
+            $actor_label = 'Vývoj';
+            $dept_actions['vyvoj'] = 'Potvrdit Dorazilo vzorku';
             $dept_next['vyvoj'] = 'Technologický test';
             if (!$has_lab) {
                 $dept_next['nakup'] = 'Nahrát COA';
             }
-            $kontext_short = 'čeká Nákup · Dorazilo';
+            $kontext_short = 'čeká Vývoj · Dorazilo';
             break;
         case 10:
         case 4:
@@ -178,7 +178,8 @@ function digest_load_open_requests_with_offers($conn) {
             LEFT JOIN pozadavky_nabidky pn ON pn.id_pozadavek = p.id AND pn.id_status NOT IN (5, 7, 15)
             LEFT JOIN dodavatele d ON pn.id_dodavatel = d.id
             LEFT JOIN $users_tbl u_nak ON p.id_nakupci = u_nak.id
-            WHERE p.id_status NOT IN (5, 6, 7, 8)
+            WHERE p.id_status NOT IN (5, 6, 7, 8)"
+            . (function_exists('krabice_sql_exclude_aktivni') ? krabice_sql_exclude_aktivni($conn) : '') . "
             ORDER BY p.priorita DESC, p.datumPozadavek ASC, pn.id ASC";
 
     $res = mysqli_query($conn, $sql);
@@ -262,7 +263,8 @@ function digest_load_f1_no_offer_requests($conn, array $ping_ids) {
               AND NOT EXISTS (
                 SELECT 1 FROM pozadavky_nabidky pn
                 WHERE pn.id_pozadavek = p.id AND pn.id_status NOT IN (5, 7, 15)
-              )
+              )"
+            . (function_exists('krabice_sql_exclude_aktivni') ? krabice_sql_exclude_aktivni($conn) : '') . "
             ORDER BY p.priorita DESC, p.datumPozadavek ASC";
 
     $rows = [];

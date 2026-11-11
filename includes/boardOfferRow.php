@@ -51,12 +51,12 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
     if ($is_adm) {
         $needs_action = true;
     } elseif ($can_nakup) {
-        if ($filter_phase == 2 && ((in_array($p_status_id, [3, STATUS_NABIDKA_BEZ_CENY]) && !$has_spec) || in_array($p_status_id, [9, 8, 11]))) $needs_action = true;
+        if ($filter_phase == 2 && ((in_array($p_status_id, [3, STATUS_NABIDKA_BEZ_CENY]) && !$has_spec) || in_array($p_status_id, [9, 8]))) $needs_action = true;
         if (!$has_lab && in_array($p_status_id, [12, 13, 10, 4, 8, 11])) $needs_action = true;
     } elseif ($is_quality) {
         if ($p_status_id == 12 && $has_spec) $needs_action = true;
     } elseif ($is_vyvoj) {
-        if (in_array($p_status_id, [13, 2, 10, 4])) $needs_action = true;
+        if (in_array($p_status_id, [13, 2, 11, 10, 4])) $needs_action = true;
     }
 
     if (function_exists('wf_delegace_is_active') && wf_delegace_is_active($p)) {
@@ -136,10 +136,9 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                 </div>
                 <div class="offer-price-box" style="text-align: right;">
                     <?php
-                    $dopravne = 0;
-                    if (!empty($poznamka_nakup) && preg_match('/\[Dopravné:\s*([0-9.,]+)\s*Kč\/MJ\]/ui', $poznamka_nakup, $m)) {
-                        $dopravne = (float)str_replace(',', '.', $m[1]);
-                    }
+                    $dopravne = function_exists('nabidka_parse_dopravne')
+                        ? (float)(nabidka_parse_dopravne($poznamka_nakup) ?? 0)
+                        : 0;
 
                     $kurz_eur = defined('CNB_EUR_RATE') ? CNB_EUR_RATE : 25.10;
                     $kurz_usd = defined('CNB_USD_RATE') ? CNB_USD_RATE : 23.50;
@@ -213,6 +212,12 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                 }
                 ?>
             </div>
+
+            <?php if (nabidkaMaVzorekDorazeny($p) && !in_array($p_status_id, [10, 4, 6], true)): ?>
+                <div style="font-size:11px;color:#27ae60;margin:4px 0;">
+                    <i class="glyphicon glyphicon-inbox"></i> Vzorek fyzicky dorazil <?= date('j.n.Y', strtotime($p['vzorek_dorazil'])) ?>
+                </div>
+            <?php endif; ?>
 
             <?php if (!$has_lab && in_array($p_status_id, [8, 11, 10, 4])): ?>
                 <div class="offer-alert">

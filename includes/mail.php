@@ -333,6 +333,15 @@ function wrapDigestEmail($title, $subtitle, $sections, $baseUrl, array $delta_st
 }
 
 /**
+ * Připraví HTML tělo pro MIME (base64) — zabrání zalamování řádků MTA uprostřed tagů.
+ */
+function mail_encode_html_body($html) {
+    $html = str_replace(["\r\n", "\r"], "\n", $html);
+    $html = str_replace("\n", "\r\n", $html);
+    return rtrim(chunk_split(base64_encode($html), 76, "\r\n"));
+}
+
+/**
  * Odešle HTML e-mail na zadané adresy.
  */
 function sendEmailTo($recipients, $subject, $html) {
@@ -352,14 +361,16 @@ function sendEmailTo($recipients, $subject, $html) {
 
     $from = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME . ' <' . MAIL_FROM . '>' : MAIL_FROM;
     $headers = "MIME-Version: 1.0\r\n";
-    $headers .= "Content-type: text/html; charset=UTF-8\r\n";
+    $headers .= "Content-Type: text/html; charset=UTF-8\r\n";
+    $headers .= "Content-Transfer-Encoding: base64\r\n";
     $headers .= "From: $from\r\n";
 
     $encoded_subject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+    $body = mail_encode_html_body($html);
     $ok = false;
 
     foreach ($recipients as $to) {
-        if (@mail(trim($to), $encoded_subject, $html, $headers)) {
+        if (@mail(trim($to), $encoded_subject, $body, $headers)) {
             $ok = true;
         }
     }

@@ -112,6 +112,16 @@ if ($id > 0) {
         }
     }
 
+    // OBJEDNÁNO: pokud vzorek už fyzicky dorazil dřív, rovnou DORAZILO (10)
+    if ((int)$status === 11 && nabidkaMaVzorekDorazeny($gate_row)) {
+        $status = '10';
+        if ($poznamka_vstup === '' || strpos($poznamka_vstup, 'Systémová akce:') !== false) {
+            $poznamka_vstup = 'Systémová akce: OBJEDNÁNO — vzorek už dorazil → DORAZILO';
+            $nova_poznamka = "\n⚙️ Systém: [{$kdo} - {$datum_dnes}]: {$poznamka_vstup}";
+            $poznamka_final = mysqli_real_escape_string($conn, $nova_poznamka);
+        }
+    }
+
     // Návrat z DOPLNIT: zapamatovat, odkud jsme přišli (12 nebo 13)
     if ((int)$status === 9 && in_array($cur_st, [12, 13], true)) {
         $poznamka_final .= mysqli_real_escape_string($conn, "\n[WF_RETURN:$cur_st]");
@@ -154,7 +164,13 @@ if ($id > 0) {
     // Pokud se jedná o testy, rovnou zakládáme záznam do technologických testů
     if (intval($status) == 10 || intval($status) == 4) {
         $check = mysqli_query($conn, "SELECT id FROM technologicke_testy WHERE id_nabidka = $id");
-        if (mysqli_num_rows($check) == 0) mysqli_query($conn, "INSERT INTO technologicke_testy (id_nabidka) VALUES ($id)");
+        if ($check && mysqli_num_rows($check) == 0) {
+            mysqli_query($conn, "INSERT INTO technologicke_testy (id_nabidka) VALUES ($id)");
+        }
+        // Fyzické dorazení — doplnit datum, pokud chybí
+        if (!nabidkaMaVzorekDorazeny($gate_row)) {
+            mysqli_query($conn, "UPDATE pozadavky_nabidky SET vzorek_dorazil = CURDATE() WHERE id = $id AND (vzorek_dorazil IS NULL OR vzorek_dorazil = '0000-00-00')");
+        }
     }
 
     // Zápis kódů IS při finálním schválení
@@ -165,7 +181,7 @@ if ($id > 0) {
     // Synchronizace hlavního statusu požadavku
     $new_main_status = null;
     if (in_array((int)$status, nabidkaFaze2Statusy())) $new_main_status = 3;
-    elseif (in_array((int)$status, [10, 4])) $new_main_status = 10;
+    elseif (in_array((int)$status, nabidkaFaze3Statusy())) $new_main_status = 10;
     elseif ((int)$status == 6) $new_main_status = 6; // TEST OK → požadavek do archivu (hotovo)
 
     if ($new_main_status !== null && $id_pozadavek) {
@@ -222,6 +238,11 @@ if ($id > 0) {
         } elseif ($stav == 8) {
             $msg = "📦 <b>NÁKUP: Vývoj i Kvalita schválili TDS! Prosba o objednání fyzického vzorku</b>\n<b>Surovina:</b> $sur\n<b>Dodavatel:</b> $dod\n<b>Požadované množství:</b> $qty_html\n<b>Poznámka:</b> $pozn";
             sendTelegram($msg . $link, 'nakup');
+
+        } elseif ($stav == 11) {
+            $msg = "📬 <b>VÝVOJ: Vzorek byl objednán</b>\n<b>Surovina:</b> $sur\n<b>Dodavatel:</b> $dod\n<b>Objednal/a:</b> $kdo\n";
+            $msg .= "<i>Až fyzický vzorek dorazí, označte v systému <b>DORAZILO</b>.</i>";
+            sendTelegram($msg . $link, 'vyvoj');
 
         } elseif ($stav == 10 || $stav == 4) {
             $msg = "🧪 <b>VÝVOJ/LAB: Vzorek dorazil, čeká se na testy!</b>\n<b>Surovina:</b> $sur\n<b>Dodavatel:</b> $dod\n<b>Posunul/a:</b> $kdo\n<b>Poznámka:</b> $pozn";

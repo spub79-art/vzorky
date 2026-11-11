@@ -8,9 +8,14 @@ if (!defined('STATUS_NABIDKA_ODLOZENO')) {
     define('STATUS_NABIDKA_ODLOZENO', 15);
 }
 
-/** Statusy nabídky ve 2. fázi (dokumentace / TDS). */
+/** Statusy nabídky ve 2. fázi (dokumentace / TDS / objednávka). Stav 11 (Objednáno) je ve 3. fázi — Dorazilo označuje Vývoj. */
 function nabidkaFaze2Statusy() {
-    return [3, 8, 9, 11, 12, 13, STATUS_NABIDKA_BEZ_CENY];
+    return [3, 8, 9, 12, 13, STATUS_NABIDKA_BEZ_CENY];
+}
+
+/** Statusy nabídky ve 3. fázi (vzorek / lab) — včetně „Objednáno“ čekajícího na Dorazilo. */
+function nabidkaFaze3Statusy() {
+    return [11, 10, 4];
 }
 
 /** Zamítnutá nabídka (KO). Status 8 u nabídky = NUTRI OK — neplést s id_status 8 u požadavku (odloženo). */
@@ -31,6 +36,47 @@ function nabidkaJeSkryta($status_id) {
 /** SQL fragment pro aktivní nabídky (ne KO, ne led). */
 function nabidka_sql_not_skryte() {
     return 'NOT IN (5, 7, ' . STATUS_NABIDKA_ODLOZENO . ')';
+}
+
+/**
+ * Dopravné z poznámky nákupu — bere poslední výskyt (při opakované úpravě).
+ * @return float|null
+ */
+function nabidka_parse_dopravne($poznamka) {
+    if ($poznamka === null || $poznamka === '') {
+        return null;
+    }
+    if (!preg_match_all('/\[Dopravné:\s*([0-9.,]+)\s*Kč\/MJ\]/ui', $poznamka, $m) || empty($m[1])) {
+        return null;
+    }
+    $last = end($m[1]);
+    return (float)str_replace(',', '.', $last);
+}
+
+/** Odstraní všechny značky [Dopravné: …] z poznámky. */
+function nabidka_strip_dopravne($poznamka) {
+    $clean = preg_replace('/\[Dopravné:\s*[0-9.,]+\s*Kč\/MJ\]\s*/ui', '', (string)$poznamka);
+    return trim($clean);
+}
+
+/**
+ * Nastaví (nebo zruší) dopravné v poznámce — vždy max. jedna značka na začátku.
+ * @param string $poznamka
+ * @param mixed $dopravne prázdné = bez dopravného
+ */
+function nabidka_apply_dopravne($poznamka, $dopravne) {
+    $clean = nabidka_strip_dopravne($poznamka);
+    if ($dopravne === null || $dopravne === '') {
+        return $clean;
+    }
+    $num = (float)str_replace(',', '.', (string)$dopravne);
+    if ($num <= 0) {
+        return $clean;
+    }
+    $fmt = (floor($num) == $num)
+        ? (string)(int)$num
+        : rtrim(rtrim(number_format($num, 2, '.', ''), '0'), '.');
+    return "[Dopravné: {$fmt} Kč/MJ]\n" . $clean;
 }
 
 function nabidka_ma_led_columns($conn) {
@@ -305,20 +351,87 @@ function nabidka_workflow_step_defs() {
         ['id' => 'cena_ok', 'label' => 'CENA OK', 'title' => 'Schváleno vývojem',           'icon' => 'glyphicon-ok-circle'],
         ['id' => 'kvalita', 'label' => 'Kvalita', 'title' => 'TDS schváleno kvalitou',      'icon' => 'glyphicon-certificate'],
         ['id' => 'nutri',   'label' => 'Nutri',   'title' => 'Nutriční schválení',          'icon' => 'glyphicon-leaf'],
-        ['id' => 'vzorek',  'label' => 'Vzorek',  'title' => 'Vzorek objednán a dorazil',   'icon' => 'glyphicon-gift'],
+        ['id' => 'vzorek',  'label' => 'Vzorek',  'title' => 'Vzorek fyzicky dorazil',   'icon' => 'glyphicon-gift'],
         ['id' => 'coa',     'label' => 'COA',     'title' => 'Analýza vzorku (COA)',        'icon' => 'glyphicon-flask'],
         ['id' => 'test',    'label' => 'Test',    'title' => 'Technologický test (TEST OK)', 'icon' => 'glyphicon-flag'],
     ];
 }
 
-function nabidka_workflow_step_done($step_id, $st, $rank, $has_spec, $has_lab, $cena, $cena_ok_qty) {
+/** Fyzické dorazení vzorku (datum) — nezávislé na workflow statusu. */
+function nabidkaMaVzorekDorazeny($off_or_date) {
+    if (is_array($off_or_date)) {
+        $d = $off_or_date['vzorek_dorazil'] ?? null;
+    } else {
+        $d = $off_or_date;
+    }
+    return $d !== null && $d !== '' && $d !== '0000-00-00';
+}
+
+/**
+ * Označí fyzické dorazení vzorku.
+ * Status se posune na 10 (Dorazilo / lab) jen ze stavů 11 (Objednáno) nebo 8 (Nutri OK — vzorek už je tu, přeskočí OBJEDNÁNO).
+ * Jinak jen uloží datum a historii — docs/cena mohou běžet dál.
+ *
+ * @return array{advanced:bool,status:int}|false
+ */
+function nabidka_mark_vzorek_dorazil($conn, array $row, $datum = null) {
+    $id = (int)($row['id'] ?? 0);
+    $req_id = (int)($row['req_id'] ?? $row['id_pozadavek'] ?? 0);
+    if ($id <= 0 || $req_id <= 0) {
+        return false;
+    }
+
+    $st = (int)($row['id_status'] ?? 0);
+    $today = $datum ?: date('Y-m-d');
+    $today_sql = mysqli_real_escape_string($conn, $today);
+    $already = nabidkaMaVzorekDorazeny($row);
+
+    $advance = in_array($st, [11, 8], true);
+    $new_st = $advance ? 10 : $st;
+
+    if ($advance) {
+        $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET
+            vzorek_dorazil = IF(vzorek_dorazil IS NULL OR vzorek_dorazil = '0000-00-00', '$today_sql', vzorek_dorazil),
+            id_status = 10,
+            updated_at = NOW()
+            WHERE id = $id");
+        if (!$ok) {
+            return false;
+        }
+        mysqli_query($conn, "UPDATE pozadavky SET id_status = 10 WHERE id = $req_id");
+        $check = mysqli_query($conn, "SELECT id FROM technologicke_testy WHERE id_nabidka = $id");
+        if ($check && mysqli_num_rows($check) == 0) {
+            mysqli_query($conn, "INSERT INTO technologicke_testy (id_nabidka) VALUES ($id)");
+        }
+        if (!$already) {
+            zapis_do_historie($conn, $req_id, $id, 'status', 'Vzorek fyzicky dorazil → DORAZILO (lab)', (string)$st, '10');
+        }
+    } else {
+        if ($already) {
+            return ['advanced' => false, 'status' => $st];
+        }
+        $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET
+            vzorek_dorazil = '$today_sql',
+            updated_at = NOW()
+            WHERE id = $id");
+        if (!$ok) {
+            return false;
+        }
+        $d_fmt = date('j.n.Y', strtotime($today));
+        zapis_do_historie($conn, $req_id, $id, 'status', "Vzorek fyzicky dorazil ($d_fmt) — workflow pokračuje dál", (string)$st, (string)$st);
+    }
+
+    return ['advanced' => $advance, 'status' => $new_st];
+}
+
+function nabidka_workflow_step_done($step_id, $st, $rank, $has_spec, $has_lab, $cena, $cena_ok_qty, $has_vzorek_dorazil = false) {
     switch ($step_id) {
         case 'tds':     return $has_spec;
         case 'cena':    return $cena > 0;
         case 'cena_ok': return $cena_ok_qty !== null || $rank >= 40;
         case 'kvalita': return $rank >= 50;
         case 'nutri':   return $rank >= 60;
-        case 'vzorek':  return $rank >= 80;
+        case 'vzorek':  return $has_vzorek_dorazil || $rank >= 80;
         case 'coa':     return $has_lab;
         case 'test':    return (int)$st === 6;
         default:        return false;
@@ -384,10 +497,11 @@ function nabidka_workflow_for_offer(array $off) {
         $mode = 'active';
     }
 
+    $has_vzorek = nabidkaMaVzorekDorazeny($off);
     $steps_out = [];
     $found_current = false;
     foreach (nabidka_workflow_step_defs() as $def) {
-        $done = nabidka_workflow_step_done($def['id'], $st, $rank, $has_spec, $has_lab, $cena, $cena_ok_qty);
+        $done = nabidka_workflow_step_done($def['id'], $st, $rank, $has_spec, $has_lab, $cena, $cena_ok_qty, $has_vzorek);
         $state = 'pending';
 
         if ($mode === 'ko') {

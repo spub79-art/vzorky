@@ -4,6 +4,7 @@
  */
 
 include_once(__DIR__ . '/boardFunctions.php');
+include_once(__DIR__ . '/krabice_helpers.php');
 include_once(__DIR__ . '/digest_pipeline.php');
 
 function digest_base_url() {
@@ -452,6 +453,7 @@ function digest_load_nakup_faze1($conn) {
             LEFT JOIN $users_tbl u_nak ON p.id_nakupci = u_nak.id
             LEFT JOIN pozadavky_nabidky pn ON pn.id_pozadavek = p.id
             WHERE p.id_status NOT IN (5, 6, 7, 8)
+            " . krabice_sql_exclude_aktivni($conn) . "
             GROUP BY p.id
             ORDER BY p.datumPozadavek ASC";
 
@@ -527,6 +529,9 @@ function digest_ceka_label($channel, array $row) {
         if ($st === 13) {
             return 'Vývoj: zkontrolovat nutriční hodnoty v TDS';
         }
+        if ($st === 11) {
+            return 'Vývoj: potvrdit dorazení vzorku (DORAZILO)';
+        }
         if (in_array($st, [10, 4], true)) {
             return 'Vývoj: technologický test doručeného vzorku';
         }
@@ -575,6 +580,7 @@ function digest_load_offer_tasks($conn, $channel) {
             LEFT JOIN $users_tbl u_nak ON p.id_nakupci = u_nak.id
             WHERE p.id_status NOT IN (5, 6, 7, 8)
               AND pn.id_status NOT IN (5, 7)
+            " . krabice_sql_exclude_aktivni($conn) . "
             ORDER BY p.priorita DESC, p.datumPozadavek ASC";
 
     $result = mysqli_query($conn, $sql);
@@ -587,7 +593,7 @@ function digest_load_offer_tasks($conn, $channel) {
         $st = (int)$row['nabidka_status'];
         $has_spec = digest_offer_has_spec($row['seznam_souboru'] ?? '');
 
-        if ($channel === 'vyvoj' && !in_array($st, [2, 13, 10, 4], true)) {
+        if ($channel === 'vyvoj' && !in_array($st, [2, 13, 11, 10, 4], true)) {
             continue;
         }
         if ($channel === 'kvalita' && !($st === 12 && $has_spec)) {
@@ -633,6 +639,7 @@ function digest_load_portfolio_orphans($conn) {
                 INNER JOIN produkty pr ON pr.id = pp.id_produkt AND pr.ukonceny = 0
                 WHERE pp.id_pozadavek = p.id
               )
+            " . krabice_sql_exclude_aktivni($conn) . "
             ORDER BY p.priorita DESC, p.datumPozadavek ASC
             LIMIT 200";
 

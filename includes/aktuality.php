@@ -1,12 +1,12 @@
 <?php
 include_once("includes/db_connect.php");
+include_once(__DIR__ . '/aktuality_helpers.php');
 
-// PŘIPOJENÍ NATVRDO K OSTRÉ DATABÁZI
-$conn_aktuality = mysqli_connect("localhost", "vzorky", "vzorky", "vzorky");
+// Aktuality jsou centrálně v ostré DB (i na DEV)
+$conn_aktuality = aktuality_conn();
 if (!$conn_aktuality) {
-    die("Nepodařilo se připojit k centrální databázi aktualit: " . mysqli_connect_error());
+    die("Nepodařilo se připojit k centrální databázi aktualit.");
 }
-mysqli_set_charset($conn_aktuality, "utf8mb4");
 
 $is_adm = (!empty($_SESSION['adm']) && $_SESSION['adm'] == 1);
 

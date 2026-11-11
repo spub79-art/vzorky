@@ -3,6 +3,7 @@ session_start();
 include_once("db_connect.php");
 include_once("boardFunctions.php");
 include_once("boardOfferActions.php");
+include_once("krabice_helpers.php");
 @mysqli_query($conn, "SET SESSION group_concat_max_len = 10000");
 
 if (!isset($_POST['id'])) exit;
@@ -21,7 +22,10 @@ $current_uid = (int)$perms['current_uid'];
 $users_tbl = defined('DB_TBL_USERS') ? DB_TBL_USERS : 'users';
 
 // 1. Načtení detailu požadavku
-$q_req = mysqli_query($conn, "SELECT p.*, s.nazev AS surovina_nazev, cs.nazev as status_nazev, cs.barva_hex, u_nak.jmeno AS nakupci_jmeno,
+$krabice_extra = krabice_has_columns($conn)
+    ? ''
+    : ', NULL AS krabice_stav, NULL AS krabice_datum, NULL AS krabice_poznamka, NULL AS krabice_id_nabidka, NULL AS krabice_uzavreno';
+$q_req = mysqli_query($conn, "SELECT p.*$krabice_extra, s.nazev AS surovina_nazev, cs.nazev as status_nazev, cs.barva_hex, u_nak.jmeno AS nakupci_jmeno,
         (SELECT GROUP_CONCAT(pz.id_zakaznik SEPARATOR ',') FROM pozadavky_zakaznici pz WHERE pz.id_pozadavek = p.id) AS zakaznici_ids
                               FROM pozadavky p 
                               LEFT JOIN suroviny s ON p.id_surovina = s.id 
@@ -138,6 +142,8 @@ if (!empty($pf_ctx['products'])) {
         </div>
 
         <?= renderRequestDetailToolbar($req, $perms) ?>
+
+        <?= render_krabice_panel($req, $offers, $perms) ?>
 
         <?php if (!empty($pf_ctx['products']) || !empty($pf_ctx['zakaznici'])): ?>
         <div class="panel panel-default rd-prod-context-panel">
@@ -381,10 +387,9 @@ if (!empty($pf_ctx['products'])) {
                                         $cena_czk = $off['cena_nabidka'] * $kurz;
                                     }
 
-                                    $dopravne = 0;
-                                    if (!empty($off['poznamka_nakup']) && preg_match('/\[Dopravné:\s*([0-9.,]+)\s*Kč\/MJ\]/ui', $off['poznamka_nakup'], $m)) {
-                                        $dopravne = (float)str_replace(',', '.', $m[1]);
-                                    }
+                                    $dopravne = function_exists('nabidka_parse_dopravne')
+                                        ? (float)(nabidka_parse_dopravne($off['poznamka_nakup'] ?? '') ?? 0)
+                                        : 0;
 
                                     $celkem_czk = $cena_czk + $dopravne;
                                     $price_tip = 'Cena do receptury vč. dopravy (CZK/MJ)';

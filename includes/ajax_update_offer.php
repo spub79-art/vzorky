@@ -12,14 +12,29 @@ $mena = $_POST['mena'] ?? 'CZK'; // PŘIDÁNO: CHYTÁME MĚNU
 $moq_raw = trim($_POST['moq_qty'] ?? '');
 $moq_qty = ($moq_raw !== '') ? floatval(str_replace(',', '.', $moq_raw)) : null;
 $moq_mj = trim($_POST['moq_mj'] ?? 'kg');
-$poznamka_vstup = trim($_POST['poznamka_nakup'] ?? '');
+$poznamka_vstup = nabidka_strip_dopravne(trim($_POST['poznamka_nakup'] ?? ''));
+$has_dopravne_field = array_key_exists('dopravne', $_POST);
+$dopravne_raw = trim((string)($_POST['dopravne'] ?? ''));
 $dodavatel_raw = trim($_POST['dodavatel_raw'] ?? '');
 
 $user_id = !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : null;
 $user_name = $_SESSION['username'] ?? 'Neznámý';
 
-// Auditní záznam
-$audit_entry = "\n[OPRAVA - {$user_name} - " . date("j.n. H:i") . "]: " . ($poznamka_vstup ?: 'Změna parametrů (cena/MOQ/dodavatel) - vráceno k novému schválení.');
+// Auditní záznam (bez značky Dopravné — ta se drží samostatně na začátku poznámky)
+$audit_bits = [];
+if ($poznamka_vstup !== '') {
+    $audit_bits[] = $poznamka_vstup;
+} else {
+    $audit_bits[] = 'Změna parametrů (cena/MOQ/dodavatel) - vráceno k novému schválení.';
+}
+if ($has_dopravne_field) {
+    if ($dopravne_raw !== '' && (float)str_replace(',', '.', $dopravne_raw) > 0) {
+        $audit_bits[] = 'Dopravné: ' . str_replace(',', '.', $dopravne_raw) . ' Kč/MJ';
+    } else {
+        $audit_bits[] = 'Dopravné zrušeno';
+    }
+}
+$audit_entry = "\n[OPRAVA - {$user_name} - " . date("j.n. H:i") . "]: " . implode(' · ', $audit_bits);
 
 // Zajištění existence dodavatele, pokud ho Nákup přepsal
 $id_dodavatel = 0;
@@ -38,7 +53,7 @@ if (!empty($dodavatel_raw)) {
     }
 }
 
-$res_cur = mysqli_query($conn, "SELECT id_status, id_pozadavek FROM pozadavky_nabidky WHERE id = $id_nabidka");
+$res_cur = mysqli_query($conn, "SELECT id_status, id_pozadavek, poznamka_nakup FROM pozadavky_nabidky WHERE id = $id_nabidka");
 $row_cur = mysqli_fetch_assoc($res_cur);
 if (!$row_cur) die('Nabídka nenalezena.');
 
@@ -54,6 +69,13 @@ $new_status = 2;
 
 $status_list = implode(',', $allowed);
 
+// Dopravné držíme jako jednu značku na začátku poznámky (ne hromadíme duplicity při opravách)
+$note_base = (string)($row_cur['poznamka_nakup'] ?? '');
+if ($has_dopravne_field) {
+    $note_base = nabidka_apply_dopravne($note_base, $dopravne_raw);
+}
+$poznamka_final = $note_base . $audit_entry;
+
 if ($id_dodavatel > 0) {
     $sql = "UPDATE pozadavky_nabidky SET 
             id_dodavatel = ?,
@@ -61,26 +83,26 @@ if ($id_dodavatel > 0) {
             moq_mnozstvi = ?, 
             moq_mj = ?, 
             mena = ?,
-            poznamka_nakup = CONCAT(IFNULL(poznamka_nakup, ''), ?),
+            poznamka_nakup = ?,
             id_user_posledni_zmena = ?,
             id_status = ? 
             WHERE id = ? AND id_status IN ($status_list)";
 
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("iddsssiii", $id_dodavatel, $cena_clean, $moq_qty, $moq_mj, $mena, $audit_entry, $user_id, $new_status, $id_nabidka);
+    $stmt->bind_param("iddsssiii", $id_dodavatel, $cena_clean, $moq_qty, $moq_mj, $mena, $poznamka_final, $user_id, $new_status, $id_nabidka);
 } else {
     $sql = "UPDATE pozadavky_nabidky SET 
             cena_nabidka = ?, 
             moq_mnozstvi = ?, 
             moq_mj = ?, 
             mena = ?,
-            poznamka_nakup = CONCAT(IFNULL(poznamka_nakup, ''), ?),
+            poznamka_nakup = ?,
             id_user_posledni_zmena = ?,
             id_status = ? 
             WHERE id = ? AND id_status IN ($status_list)";
 
     $stmt = $conn->prepare($sql);
-    $stmt->bind_param("ddsssiii", $cena_clean, $moq_qty, $moq_mj, $mena, $audit_entry, $user_id, $new_status, $id_nabidka);
+    $stmt->bind_param("ddsssiii", $cena_clean, $moq_qty, $moq_mj, $mena, $poznamka_final, $user_id, $new_status, $id_nabidka);
 }
 
 if ($stmt->execute()) {

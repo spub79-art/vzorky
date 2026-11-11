@@ -60,7 +60,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
     if ($is_adm) {
         $needs_action = true;
     } elseif ($can_nakup) {
-        if (($detail_mode || $filter_phase === 2) && ((in_array($p_status_id, [3, STATUS_NABIDKA_BEZ_CENY]) && !$has_spec) || in_array($p_status_id, [9, 8, 11]))) {
+        if (($detail_mode || $filter_phase === 2) && ((in_array($p_status_id, [3, STATUS_NABIDKA_BEZ_CENY]) && !$has_spec) || in_array($p_status_id, [9, 8]))) {
             $needs_action = true;
         }
         if (!$has_lab && in_array($p_status_id, [12, 13, 10, 4, 8, 11])) {
@@ -69,7 +69,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
     } elseif ($is_quality) {
         if ($p_status_id == 12 && $has_spec) $needs_action = true;
     } elseif ($is_vyvoj) {
-        if (in_array($p_status_id, [13, 2, 10, 4])) $needs_action = true;
+        if (in_array($p_status_id, [13, 2, 11, 10, 4])) $needs_action = true;
     }
 
     $btn = offer_action_btn_class($layout);
@@ -82,8 +82,23 @@ function renderOfferActionButtons(array $p, array $ctx) {
         echo '<div class="rd-offer-wf-actions">';
     }
 
-    if ($can_nakup && in_array($p_status_id, [2, 3, STATUS_NABIDKA_BEZ_CENY, 9, 12, 13])): ?>
-        <button class="<?= $btn ?> btn-info btn-edit-offer" data-id="<?= $p_id ?>" data-dodavatel="<?= htmlspecialchars($dodavatel_nazev) ?>" data-cena="<?= $vlozena_cena ?>" data-mena="<?= htmlspecialchars($p['mena'] ?? 'CZK') ?>" data-moq-qty="<?= htmlspecialchars($p['moq_mnozstvi'] ?? '0') ?>" data-moq-mj="<?= htmlspecialchars($p['moq_mj'] ?? 'kg') ?>" data-poznamka="">
+    if ($can_nakup && in_array($p_status_id, [2, 3, STATUS_NABIDKA_BEZ_CENY, 9, 12, 13])):
+        $dopravne_edit = function_exists('nabidka_parse_dopravne')
+            ? nabidka_parse_dopravne($p['poznamka_nakup'] ?? '')
+            : null;
+        $dopravne_attr = ($dopravne_edit !== null && $dopravne_edit > 0)
+            ? rtrim(rtrim(number_format($dopravne_edit, 2, '.', ''), '0'), '.')
+            : '';
+        ?>
+        <button class="<?= $btn ?> btn-info btn-edit-offer"
+            data-id="<?= $p_id ?>"
+            data-dodavatel="<?= htmlspecialchars($dodavatel_nazev) ?>"
+            data-cena="<?= $vlozena_cena ?>"
+            data-mena="<?= htmlspecialchars($p['mena'] ?? 'CZK') ?>"
+            data-moq-qty="<?= htmlspecialchars($p['moq_mnozstvi'] ?? '0') ?>"
+            data-moq-mj="<?= htmlspecialchars($p['moq_mj'] ?? 'kg') ?>"
+            data-dopravne="<?= htmlspecialchars($dopravne_attr) ?>"
+            data-poznamka="">
             <i class="glyphicon glyphicon-pencil"></i> UPRAVIT CENU
         </button>
         <?php if (!$has_user_activity): ?>
@@ -169,11 +184,30 @@ function renderOfferActionButtons(array $p, array $ctx) {
     <?php endif; ?>
 
     <?php if ($p_status_id == 8 && $can_nakup): ?>
+        <?php if (nabidkaMaVzorekDorazeny($p)): ?>
+        <button class="<?= $btn ?> btn-warning btn-wf-direct" data-id="<?= $p_id ?>" data-status="11"
+            title="Vzorek už dorazil — po OBJEDNÁNO se rovnou posune na DORAZILO">
+            OBJEDNÁNO
+        </button>
+        <?php else: ?>
         <button class="<?= $btn ?> btn-warning btn-wf-direct" data-id="<?= $p_id ?>" data-status="11">OBJEDNÁNO</button>
+        <?php endif; ?>
     <?php endif; ?>
 
-    <?php if ($p_status_id == 11 && $can_nakup): ?>
-        <button class="<?= $btn ?> btn-primary btn-wf-direct" data-id="<?= $p_id ?>" data-status="10">DORAZILO</button>
+    <?php
+    $can_mark_dorazil = ($is_vyvoj || $is_adm)
+        && !$is_rejected && !$is_frozen && $p_status_id !== 6
+        && !nabidkaMaVzorekDorazeny($p);
+    if ($can_mark_dorazil): ?>
+        <button class="<?= $btn ?> btn-primary btn-mark-sample-arrived" data-id="<?= $p_id ?>"
+            title="Fyzické dorazení vzorku — nezávislé na stavu nabídky">
+            <i class="glyphicon glyphicon-inbox"></i> VZOREK DORAZIL
+        </button>
+    <?php elseif (nabidkaMaVzorekDorazeny($p) && !$is_rejected): ?>
+        <span class="label label-success" style="display:inline-block;margin:2px 0;font-size:10px;padding:4px 8px;"
+            title="Fyzicky dorazilo <?= htmlspecialchars(date('j.n.Y', strtotime($p['vzorek_dorazil']))) ?>">
+            <i class="glyphicon glyphicon-ok"></i> Vzorek dorazil <?= date('j.n.', strtotime($p['vzorek_dorazil'])) ?>
+        </span>
     <?php endif; ?>
 
     <?php if (($is_vyvoj || $is_adm) && $p_status_id === 6 && $sib_active > 0): ?>
@@ -276,6 +310,22 @@ function renderRequestDetailToolbar(array $req, array $perms) {
         <button type="button" class="btn btn-xs btn-default btn-release-request" data-id="<?= $id ?>" title="Vzdávám to">
             <i class="glyphicon glyphicon-log-out"></i> Vzdát
         </button>
+        <?php endif; ?>
+
+        <?php
+        $krabice_stav_now = trim((string)($req['krabice_stav'] ?? ''));
+        $show_krabice_add = ($is_vyvoj || $is_adm) && !$is_total_cancel
+            && !in_array($krabice_stav_now, ['aktivni', 'prirazeno'], true);
+        ?>
+        <?php if ($show_krabice_add): ?>
+        <button type="button" class="btn btn-xs btn-warning btn-krabice-add" data-req="<?= $id ?>"
+            title="Fyzický vzorek bez známého dodavatele → Krabice od bot">
+            <i class="glyphicon glyphicon-inbox"></i> Do krabice od bot
+        </button>
+        <?php elseif (($is_vyvoj || $is_adm) && $krabice_stav_now === 'aktivni'): ?>
+        <a href="index.php?Krabice=1" class="btn btn-xs btn-warning" title="Otevřít Krabici od bot">
+            <i class="glyphicon glyphicon-inbox"></i> V krabici — zobrazit
+        </a>
         <?php endif; ?>
 
         <?php if (($is_vyvoj || $is_adm) && in_array((int)$req['id_status'], [5, 7, 8])): ?>

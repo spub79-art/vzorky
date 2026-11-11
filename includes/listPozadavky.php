@@ -2,6 +2,7 @@
 include_once("db_connect.php");
 include_once("boardFunctions.php");
 include_once("boardOfferRow.php");
+include_once("krabice_helpers.php");
 
 @mysqli_query($conn, "SET SESSION group_concat_max_len = 10000");
 
@@ -60,7 +61,7 @@ $sql_req = "SELECT p.*, s.nazev AS surovina_nazev, u_nak.jmeno AS nakupci_jmeno,
         FROM pozadavky p 
         LEFT JOIN suroviny s ON p.id_surovina = s.id 
         LEFT JOIN $users_tbl u_nak ON p.id_nakupci = u_nak.id
-        WHERE p.id_status != 6 ORDER BY p.datumPozadavek DESC";
+        WHERE p.id_status != 6" . krabice_sql_exclude_aktivni($conn) . " ORDER BY p.datumPozadavek DESC";
 
 $res_req = mysqli_query($conn, $sql_req);
 $pozadavky = [];
@@ -135,7 +136,7 @@ foreach ($pozadavky as $row) {
             if (!nabidkaJeSkryta($s_id)) {
                 $has_any_active = true;
 
-                if (in_array($s_id, [10, 4])) {
+                if (in_array($s_id, nabidkaFaze3Statusy())) {
                     $p3_active = true; $p3_visible = true;
                 } elseif (in_array($s_id, nabidkaFaze2Statusy())) {
                     $p2_active = true; $p2_visible = true;
@@ -215,7 +216,7 @@ foreach ($pozadavky as $row) {
 
                                     $phase_of_offer = 1;
                                     if (!$is_ko) {
-                                        if (in_array($s_id, [10, 4])) $phase_of_offer = 3;
+                                        if (in_array($s_id, nabidkaFaze3Statusy())) $phase_of_offer = 3;
                                         elseif (in_array($s_id, nabidkaFaze2Statusy())) $phase_of_offer = 2;
                                     }
 

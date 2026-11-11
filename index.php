@@ -32,6 +32,7 @@ if (isset($_GET['Technologie']))   $page = 'Technologie';
 if (isset($_GET['Aktuality']))     $page = 'Aktuality';
 if (isset($_GET['Portfolio']))     $page = 'Portfolio';
 if (isset($_GET['Souhrn']))        $page = 'Souhrn';
+if (isset($_GET['Krabice']))       $page = 'Krabice';
 
 function btnActive($current, $targetArray) {
     return in_array($current, $targetArray) ? ' active' : '';
@@ -45,13 +46,16 @@ $mapping = [
     'Vzorek' => 'vzorky', 'Produkt' => 'produkt', 'Dodavatele' => 'dodavatele',
     'Technologie' => 'technologie', 'Aktuality' => 'aktuality',
     'Portfolio' => 'portfolio',
-    'Souhrn' => 'souhrn'
+    'Souhrn' => 'souhrn',
+    'Krabice' => 'krabice'
 ];
 $jsTableAction = $mapping[$page] ?? strtolower($page);
 
 include_once("includes/digest_helpers.php");
+include_once("includes/krabice_helpers.php");
 $digest_channels = digest_channels_for_user($perms);
 $digest_count = !empty($digest_channels) ? digest_count_for_user($conn, $perms) : 0;
+$krabice_count = ($is_adm || $is_vyvoj || $can_nakup) ? krabice_count_aktivni($conn) : 0;
 ?>
 <!DOCTYPE html>
 <html lang="cs">
@@ -89,6 +93,12 @@ $digest_count = !empty($digest_channels) ? digest_count_for_user($conn, $perms) 
             <a class="btn btn-primary btn-nav<?php echo btnActive($page, ['Vzorek']); ?>" title="Vzorky k testování" href="./index.php?Vzorek=1">
                 <i class="glyphicon glyphicon-compressed"></i> Vzorky
             </a>
+            <?php if ($is_adm || $is_vyvoj || $can_nakup): ?>
+            <a class="btn btn-primary btn-nav<?php echo btnActive($page, ['Krabice']); ?>" title="Nerozklíčované fyzické vzorky" href="./index.php?Krabice=1">
+                <i class="glyphicon glyphicon-inbox"></i> Krabice
+                <?php if ($krabice_count > 0): ?><span class="badge nav-badge"><?= (int)$krabice_count ?></span><?php endif; ?>
+            </a>
+            <?php endif; ?>
             <?php if ($can_portfolio): ?>
                 <a class="btn btn-primary btn-nav<?php echo btnActive($page, $portfolio_pages); ?>" href="./index.php?Portfolio=1">
                     <i class="glyphicon glyphicon-briefcase"></i> Portfolio
@@ -112,16 +122,9 @@ $digest_count = !empty($digest_channels) ? digest_count_for_user($conn, $perms) 
             <?php endif; ?>
 
             <?php
-            $neprectene = 0;
+            include_once(__DIR__ . '/includes/aktuality_helpers.php');
             $uid_safe = (isset($_SESSION['uid'])) ? (int)$_SESSION['uid'] : 0;
-            $res_count = @mysqli_query($conn, "SELECT COUNT(*) FROM aktuality WHERE id NOT IN (SELECT id_aktualita FROM aktuality_cteni WHERE id_uzivatel = '{$uid_safe}')");
-
-            if ($res_count) {
-                $row = mysqli_fetch_row($res_count);
-                if ($row) {
-                    $neprectene = (int)$row[0];
-                }
-            }
+            $neprectene = aktuality_unread_count($uid_safe);
             $user_display = is_array($_SESSION['username']) ? $_SESSION['username'][0] : $_SESSION['username'];
             ?>
 
@@ -188,6 +191,20 @@ $digest_count = !empty($digest_channels) ? digest_count_for_user($conn, $perms) 
         </div>
     <?php endif; ?>
 
+    <?php if (in_array($page, ['Vzorek', 'Krabice'], true) && ($is_adm || $is_vyvoj || $can_nakup)): ?>
+        <div id="submenu" class="submenu-nakup">
+            <div class="submenu-nav">
+                <a href="index.php?Vzorek=1" class="btn btn-sm<?= $page === 'Vzorek' ? ' btn-success active' : ' btn-default' ?>">
+                    <i class="glyphicon glyphicon-compressed"></i> Vzorky k testu
+                </a>
+                <a href="index.php?Krabice=1" class="btn btn-sm<?= $page === 'Krabice' ? ' btn-warning active' : ' btn-default' ?>">
+                    <i class="glyphicon glyphicon-inbox"></i> Krabice od bot
+                    <?php if ($krabice_count > 0): ?><span class="badge"><?= (int)$krabice_count ?></span><?php endif; ?>
+                </a>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php if ($can_portfolio && $page === 'Portfolio'): ?>
         <div id="submenu" class="pf-submenu-minimal">
             <span class="text-muted" style="font-size:12px; padding: 4px 8px;">
@@ -206,6 +223,7 @@ $digest_count = !empty($digest_channels) ? digest_count_for_user($conn, $perms) 
             case 'Zakaznik':      include("includes/listZakaznici.php"); break;
             case 'Suroviny':      include("includes/listSuroviny.php"); break;
             case 'Vzorek':        include("includes/listVzorky.php"); break;
+            case 'Krabice':       include("includes/listKrabice.php"); break;
             case 'Produkt':       include("includes/listProdukty.php"); break;
             case 'Technologie':   if ($is_adm || $is_vyvoj) include("includes/listTechnologie.php"); break;
             case 'Portfolio':     if ($can_portfolio) include("includes/listPortfolioHome.php"); break;
@@ -219,7 +237,7 @@ $digest_count = !empty($digest_channels) ? digest_count_for_user($conn, $perms) 
 </div>
 
 <?php
-$pages_with_board_modals = ['Pozadavek', 'Archiv', 'Suroviny', 'Dodavatele', 'Zakaznik', 'Souhrn'];
+$pages_with_board_modals = ['Pozadavek', 'Archiv', 'Suroviny', 'Dodavatele', 'Zakaznik', 'Souhrn', 'Krabice', 'Vzorek'];
 if (in_array($page, $pages_with_board_modals, true)) {
     include_once("includes/boardModals.php");
 }

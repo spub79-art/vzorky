@@ -452,9 +452,10 @@ function pf_readiness_from_request_row($req_status, $best_offer_status) {
     if (!function_exists('nabidkaFaze2Statusy')) {
         @include_once(__DIR__ . '/boardFunctions.php');
     }
-    $faze2 = function_exists('nabidkaFaze2Statusy') ? nabidkaFaze2Statusy() : [3, 8, 9, 11, 12, 13, 14];
+    $faze2 = function_exists('nabidkaFaze2Statusy') ? nabidkaFaze2Statusy() : [3, 8, 9, 12, 13, 14];
+    $faze3 = function_exists('nabidkaFaze3Statusy') ? nabidkaFaze3Statusy() : [11, 10, 4];
 
-    if (in_array($st, [10], true) || ($offer_st !== null && in_array($offer_st, [10, 4], true))) {
+    if (in_array($st, [10], true) || ($offer_st !== null && in_array($offer_st, $faze3, true))) {
         return ['state' => 'samples', 'label' => 'Ve vzorkách / lab', 'blocking' => true, 'phase' => 3];
     }
 
@@ -616,7 +617,8 @@ function pf_best_offer_status_for_request(array $offers) {
     if (!function_exists('nabidkaFaze2Statusy')) {
         @include_once(__DIR__ . '/boardFunctions.php');
     }
-    $faze2 = function_exists('nabidkaFaze2Statusy') ? nabidkaFaze2Statusy() : [3, 8, 9, 11, 12, 13, 14];
+    $faze2 = function_exists('nabidkaFaze2Statusy') ? nabidkaFaze2Statusy() : [3, 8, 9, 12, 13, 14];
+    $faze3 = function_exists('nabidkaFaze3Statusy') ? nabidkaFaze3Statusy() : [11, 10, 4];
     $best = null;
     $best_phase = -1;
     foreach ($offers as $off) {
@@ -625,7 +627,7 @@ function pf_best_offer_status_for_request(array $offers) {
             continue;
         }
         $phase = 1;
-        if (in_array($st, [10, 4], true)) {
+        if (in_array($st, $faze3, true)) {
             $phase = 3;
         } elseif (in_array($st, $faze2, true)) {
             $phase = 2;
