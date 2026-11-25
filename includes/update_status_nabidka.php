@@ -149,6 +149,17 @@ if ($id > 0) {
         die('Chyba DB při ukládání nabídky: ' . mysqli_error($conn));
     }
 
+    // Dodací lhůta (šnek) — může nastavit Nákup i při správě dokumentů
+    include_once(__DIR__ . '/permissions.php');
+    if (array_key_exists('dodaci_lhuta_dny', $_POST)
+        && function_exists('userCanNakup') && userCanNakup()
+        && function_exists('nabidka_has_lhuta_column') && nabidka_has_lhuta_column($conn)
+    ) {
+        $lhuta_dny = nabidka_parse_lhuta_post($_POST['dodaci_lhuta_dny'] ?? '');
+        $lhuta_sql = ($lhuta_dny === null) ? 'NULL' : (int)$lhuta_dny;
+        mysqli_query($conn, "UPDATE pozadavky_nabidky SET dodaci_lhuta_dny = $lhuta_sql WHERE id = $id");
+    }
+
     if ($status !== 'no_change' && function_exists('wf_delegace_has_columns') && wf_delegace_has_columns($conn)) {
         mysqli_query($conn, "UPDATE pozadavky_nabidky SET
             wf_delegace_komu = NULL, wf_delegace_od = NULL,

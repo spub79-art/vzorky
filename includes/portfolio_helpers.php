@@ -452,7 +452,7 @@ function pf_readiness_from_request_row($req_status, $best_offer_status) {
     if (!function_exists('nabidkaFaze2Statusy')) {
         @include_once(__DIR__ . '/boardFunctions.php');
     }
-    $faze2 = function_exists('nabidkaFaze2Statusy') ? nabidkaFaze2Statusy() : [3, 8, 9, 12, 13, 14];
+    $faze2 = function_exists('nabidkaFaze2Statusy') ? nabidkaFaze2Statusy() : [3, 8, 9, 12, 13];
     $faze3 = function_exists('nabidkaFaze3Statusy') ? nabidkaFaze3Statusy() : [11, 10, 4];
 
     if (in_array($st, [10], true) || ($offer_st !== null && in_array($offer_st, $faze3, true))) {
@@ -617,7 +617,7 @@ function pf_best_offer_status_for_request(array $offers) {
     if (!function_exists('nabidkaFaze2Statusy')) {
         @include_once(__DIR__ . '/boardFunctions.php');
     }
-    $faze2 = function_exists('nabidkaFaze2Statusy') ? nabidkaFaze2Statusy() : [3, 8, 9, 12, 13, 14];
+    $faze2 = function_exists('nabidkaFaze2Statusy') ? nabidkaFaze2Statusy() : [3, 8, 9, 12, 13];
     $faze3 = function_exists('nabidkaFaze3Statusy') ? nabidkaFaze3Statusy() : [11, 10, 4];
     $best = null;
     $best_phase = -1;

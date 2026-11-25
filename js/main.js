@@ -292,6 +292,14 @@ $(document).ready(function() {
             finalNote = "[Dopravné: " + dCena + " Kč/MJ]\n" + finalNote;
         }
 
+        var lhutaVal = '';
+        var lhutaSel = $('#mNNLhuta').val();
+        if (lhutaSel === 'custom') {
+            lhutaVal = $('#mNNLhutaCustom').val() || '';
+        } else if (lhutaSel) {
+            lhutaVal = lhutaSel;
+        }
+
         $.post(targetScript, {
             id_nabidka: (mode === 'edit' ? id : 0),
             id_pozadavek: (mode === 'add' ? id : 0),
@@ -302,7 +310,8 @@ $(document).ready(function() {
             moq_qty: $('#mNNMoqQty').val(),
             moq_mj: $('#mNNMoqMj').val(),
             poznamka_nakup: finalNote,
-            dopravne: dCena
+            dopravne: dCena,
+            dodaci_lhuta_dny: lhutaVal
         }, function(r) {
             if(r.trim() == "OK") { $('#mNN').modal('hide'); safeReload(); }
             else { sysAlert(r, "danger"); }

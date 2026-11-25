@@ -64,6 +64,31 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 .req-title.is-cancelled { color: #777; }
 .req-title.is-active { color: #222; }
 .req-actions { display: flex; gap: 4px; align-items: center; justify-content: flex-end; flex-shrink: 0; }
+
+/* Šnek — dlouhé dodání (vidí všichni; nastavuje Nákup u nabídky) */
+.lhuta-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    vertical-align: middle;
+    background: #fff8e6;
+    border: 1px solid #e0b84a;
+    color: #6b4f12;
+    border-radius: 999px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+}
+.lhuta-badge .lhuta-snail { line-height: 1; }
+.lhuta-badge .lhuta-num { letter-spacing: 0.02em; }
+.lhuta-badge-sm { font-size: 11px; padding: 2px 6px; }
+.lhuta-badge-sm .lhuta-snail { font-size: 12px; }
+.lhuta-badge-md { font-size: 12px; padding: 3px 8px; }
+.lhuta-badge-md .lhuta-snail { font-size: 14px; }
+.lhuta-badge-lg { font-size: 15px; padding: 4px 10px; margin-top: -2px; }
+.lhuta-badge-lg .lhuta-snail { font-size: 20px; }
+.offer-title-group .lhuta-badge { flex-shrink: 0; }
 .btn-edit-req, .btn-delete-req { padding: 1px 5px; border-radius: 3px; background: #fff; border: 1px solid #ccc; opacity: 0.7; transition: 0.2s; cursor: pointer; }
 .btn-edit-req:hover { opacity: 1; border-color: #2980b9; color: #2980b9; }
 .btn-delete-req:hover { opacity: 1; border-color: #d9534f; color: #d9534f; }

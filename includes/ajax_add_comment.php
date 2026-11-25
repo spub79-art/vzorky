@@ -1,10 +1,16 @@
 <?php
 include_once("db_connect.php");
+include_once("permissions.php");
 include_once("telegram.php");
 include_once("boardFunctions.php"); // NOVÉ: Načtení logovací funkce
 if (session_status() === PHP_SESSION_NONE) session_start();
 
-if (empty($_SESSION['uid'])) die("Nepovolený přístup.");
+session_ensure_identity($conn);
+if (empty($_SESSION['uid'])) {
+    die(empty($_SESSION['username'])
+        ? "Nepovolený přístup."
+        : "Chybí identifikace uživatele — odhlaste se a znovu přihlaste.");
+}
 
 $id_entity = (int)$_POST['id_entity'];
 $typ_entity = in_array($_POST['typ_entity'], ['pozadavek', 'nabidka']) ? $_POST['typ_entity'] : 'pozadavek';

@@ -8,9 +8,136 @@ if (!defined('STATUS_NABIDKA_ODLOZENO')) {
     define('STATUS_NABIDKA_ODLOZENO', 15);
 }
 
+/**
+ * Statusy nabídky v 1. fázi (výběr / cena).
+ * „Bez ceny“ zůstává vlevo, dokud nákup nedoplní cenu → stav 2 (CENA OK).
+ */
+function nabidkaFaze1Statusy() {
+    return [2, STATUS_NABIDKA_BEZ_CENY];
+}
+
+/** Má tabulka nabídek sloupec dodací lhůty? */
+function nabidka_has_lhuta_column($conn) {
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+    if (!$conn) {
+        return $cache = false;
+    }
+    if (function_exists('pf_has_column')) {
+        return $cache = pf_has_column($conn, 'pozadavky_nabidky', 'dodaci_lhuta_dny');
+    }
+    $q = @mysqli_query($conn, "SHOW COLUMNS FROM pozadavky_nabidky LIKE 'dodaci_lhuta_dny'");
+    return $cache = ($q && mysqli_num_rows($q) > 0);
+}
+
+/**
+ * Předvolby dodací lhůty pro formulář nabídky (hodnota = dny).
+ * @return array<string,string> value => label
+ */
+function nabidka_lhuta_presets() {
+    return [
+        '' => '— neuvedeno —',
+        '14' => '2 týdny',
+        '28' => '4 týdny',
+        '42' => '6 týdnů',
+        '56' => '8 týdnů',
+        '84' => '12 týdnů',
+        '112' => '16 týdnů',
+        'custom' => 'Vlastní (počet dní)…',
+    ];
+}
+
+/** Normalizace POST hodnoty na INT dny nebo null. */
+function nabidka_parse_lhuta_post($raw) {
+    if ($raw === null || $raw === '') {
+        return null;
+    }
+    $n = (int)round((float)str_replace(',', '.', (string)$raw));
+    if ($n <= 0) {
+        return null;
+    }
+    if ($n > 3650) {
+        $n = 3650;
+    }
+    return $n;
+}
+
+/**
+ * Krátký text u šneka: 16t / 45d.
+ * @param int $days
+ */
+function nabidka_format_lhuta($days) {
+    $days = (int)$days;
+    if ($days <= 0) {
+        return '';
+    }
+    if ($days >= 14 && $days % 7 === 0) {
+        return ((int)($days / 7)) . 't';
+    }
+    return $days . 'd';
+}
+
+/** Lidský tooltip. */
+function nabidka_lhuta_title($days) {
+    $days = (int)$days;
+    if ($days <= 0) {
+        return '';
+    }
+    if ($days >= 14 && $days % 7 === 0) {
+        $w = (int)($days / 7);
+        return 'Dlouhé dodání: ' . $w . ' ' . ($w === 1 ? 'týden' : ($w < 5 ? 'týdny' : 'týdnů'))
+            . ' (' . $days . ' dní)';
+    }
+    return 'Dlouhé dodání: ' . $days . ' ' . ($days === 1 ? 'den' : ($days < 5 ? 'dny' : 'dní'));
+}
+
+/**
+ * HTML badge šneka (vidí všichni).
+ * @param int $days
+ * @param string $size sm|md|lg
+ */
+function render_lhuta_badge($days, $size = 'md') {
+    $days = (int)$days;
+    if ($days <= 0) {
+        return '';
+    }
+    $label = nabidka_format_lhuta($days);
+    $title = htmlspecialchars(nabidka_lhuta_title($days), ENT_QUOTES, 'UTF-8');
+    $size = in_array($size, ['sm', 'md', 'lg'], true) ? $size : 'md';
+    return '<span class="lhuta-badge lhuta-badge-' . $size . '" title="' . $title . '" aria-label="' . $title . '">'
+        . '<span class="lhuta-snail" aria-hidden="true">🐌</span>'
+        . '<span class="lhuta-num">' . htmlspecialchars($label) . '</span>'
+        . '</span>';
+}
+
+/**
+ * Nejdelší dodací lhůta mezi aktivními nabídkami požadavku.
+ * @param array $offers
+ * @return int 0 = žádná
+ */
+function nabidka_max_lhuta_from_offers(array $offers) {
+    $max = 0;
+    foreach ($offers as $off) {
+        if (empty($off['id'])) {
+            continue;
+        }
+        $st = (int)($off['id_status'] ?? 0);
+        if (function_exists('nabidkaJeSkryta') && nabidkaJeSkryta($st)) {
+            continue;
+        }
+        $d = (int)($off['dodaci_lhuta_dny'] ?? 0);
+        if ($d > $max) {
+            $max = $d;
+        }
+    }
+    return $max;
+}
+
 /** Statusy nabídky ve 2. fázi (dokumentace / TDS / objednávka). Stav 11 (Objednáno) je ve 3. fázi — Dorazilo označuje Vývoj. */
 function nabidkaFaze2Statusy() {
-    return [3, 8, 9, 12, 13, STATUS_NABIDKA_BEZ_CENY];
+    return [3, 8, 9, 12, 13];
 }
 
 /** Statusy nabídky ve 3. fázi (vzorek / lab) — včetně „Objednáno“ čekajícího na Dorazilo. */

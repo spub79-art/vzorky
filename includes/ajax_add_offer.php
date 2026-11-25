@@ -26,11 +26,15 @@ $moq_qty = ($moq_raw !== '') ? floatval(str_replace(',', '.', $moq_raw)) : null;
 $moq_mj = trim($_POST['moq_mj'] ?? 'kg');
 
 $poznamka_vstup = trim($_POST['poznamka_nakup'] ?? '');
+$lhuta_dny = nabidka_parse_lhuta_post($_POST['dodaci_lhuta_dny'] ?? '');
 $user_id = !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : null;
 $user_name = $_SESSION['username'] ?? 'Neznámý';
 $datum = date("j.n. H:i");
 
 $finalni_poznamka = !empty($poznamka_vstup) ? "[Nákup - {$user_name} - {$datum}]: {$poznamka_vstup}" : "";
+if ($lhuta_dny !== null && function_exists('nabidka_lhuta_title')) {
+    $finalni_poznamka = trim($finalni_poznamka . "\n[" . nabidka_lhuta_title($lhuta_dny) . "]");
+}
 
 // Dodavatel
 $id_dodavatel = 0;
@@ -47,13 +51,21 @@ if ($row = $res->fetch_assoc()) {
     $id_dodavatel = $conn->insert_id;
 }
 
-// SQL OPRAVENO: dynamická měna místo 'CZK' a 8 parametrů místo 7
-$sql = "INSERT INTO pozadavky_nabidky 
-        (id_pozadavek, id_dodavatel, cena_nabidka, moq_mnozstvi, moq_mj, mena, id_status, id_user_posledni_zmena, poznamka_nakup) 
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-
-$stmt_off = $conn->prepare($sql);
-$stmt_off->bind_param("iiddssiis", $id_pozadavek, $id_dodavatel, $cena_clean, $moq_qty, $moq_mj, $mena, $id_status_nova, $user_id, $finalni_poznamka);
+$has_lhuta_col = nabidka_has_lhuta_column($conn);
+$lhuta_sql_val = ($lhuta_dny === null) ? 'NULL' : (int)$lhuta_dny;
+if ($has_lhuta_col) {
+    $sql = "INSERT INTO pozadavky_nabidky 
+            (id_pozadavek, id_dodavatel, cena_nabidka, moq_mnozstvi, moq_mj, mena, id_status, id_user_posledni_zmena, poznamka_nakup, dodaci_lhuta_dny) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, $lhuta_sql_val)";
+    $stmt_off = $conn->prepare($sql);
+    $stmt_off->bind_param("iiddssiis", $id_pozadavek, $id_dodavatel, $cena_clean, $moq_qty, $moq_mj, $mena, $id_status_nova, $user_id, $finalni_poznamka);
+} else {
+    $sql = "INSERT INTO pozadavky_nabidky 
+            (id_pozadavek, id_dodavatel, cena_nabidka, moq_mnozstvi, moq_mj, mena, id_status, id_user_posledni_zmena, poznamka_nakup) 
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    $stmt_off = $conn->prepare($sql);
+    $stmt_off->bind_param("iiddssiis", $id_pozadavek, $id_dodavatel, $cena_clean, $moq_qty, $moq_mj, $mena, $id_status_nova, $user_id, $finalni_poznamka);
+}
 
 if ($stmt_off->execute()) {
 

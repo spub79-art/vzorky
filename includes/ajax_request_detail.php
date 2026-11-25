@@ -370,6 +370,12 @@ if (!empty($pf_ctx['products'])) {
                                     <h4 class="rd-offer-vendor">
                                         <?= htmlspecialchars($off['dodavatel_nazev']) ?>
                                         <span class="rd-offer-id">(#<?= $off['id'] ?>)</span>
+                                        <?php
+                                        $det_lhuta = (int)($off['dodaci_lhuta_dny'] ?? 0);
+                                        if ($det_lhuta > 0) {
+                                            echo ' ' . render_lhuta_badge($det_lhuta, 'lg');
+                                        }
+                                        ?>
                                     </h4>
                                     <span class="label rd-offer-status" style="background-color: <?= $border_color ?>;">
                                         <?= htmlspecialchars($off['status_nazev']) ?>

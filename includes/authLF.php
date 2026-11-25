@@ -48,6 +48,11 @@ if(isset($_POST['username']) && isset($_POST['password'])){
     }
 }
 
+include_once(__DIR__ . '/permissions.php');
+if (!empty($_SESSION['username'])) {
+    session_ensure_identity($conn);
+}
+
 // ======================================================================
 // POKUD UŽIVATEL NENÍ PŘIHLÁŠENÝ: Vykreslíme plnohodnotnou stránku a STOP
 // ======================================================================

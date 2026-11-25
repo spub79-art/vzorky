@@ -2,6 +2,8 @@
 include_once("db_connect.php");
 if (session_status() === PHP_SESSION_NONE) session_start();
 
+include_once(__DIR__ . '/permissions.php');
+session_ensure_identity($conn);
 if (empty($_SESSION['uid'])) die("Nepovolený přístup.");
 
 $id = (int)$_POST['id'];

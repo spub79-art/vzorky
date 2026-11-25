@@ -647,6 +647,37 @@ $(document).ready(function() {
         );
     }
 
+    function applyMNNLhuta(days) {
+        var presets = { '14': 1, '28': 1, '42': 1, '56': 1, '84': 1, '112': 1 };
+        var n = parseInt(days, 10) || 0;
+        if (n <= 0) {
+            $('#mNNLhuta').val('');
+            $('#mNNLhutaCustom').val('');
+            $('#mNNLhutaCustomWrapper').hide();
+            return;
+        }
+        var key = String(n);
+        if (presets[key]) {
+            $('#mNNLhuta').val(key);
+            $('#mNNLhutaCustom').val('');
+            $('#mNNLhutaCustomWrapper').hide();
+        } else {
+            $('#mNNLhuta').val('custom');
+            $('#mNNLhutaCustom').val(n);
+            $('#mNNLhutaCustomWrapper').show();
+        }
+    }
+
+    function readMNNLhutaDays() {
+        var v = $('#mNNLhuta').val();
+        if (!v) return '';
+        if (v === 'custom') {
+            var c = parseInt($('#mNNLhutaCustom').val(), 10) || 0;
+            return c > 0 ? String(c) : '';
+        }
+        return v;
+    }
+
     $(document).on('click', '.btn-edit-offer', function() {
         var b = $(this);
         $('#mNN').attr('data-mode', 'edit');
@@ -663,11 +694,12 @@ $(document).ready(function() {
         $('#mNNBezCenyWrapper').hide();
         $('#mNNCena').prop('disabled', false);
         $('#mNN').data('pending-dopravne', b.data('dopravne'));
+        $('#mNN').data('pending-lhuta', b.data('lhuta'));
         $('#mNN').modal('show');
     });
 
     $(document).on('click', '.btn-add-offer', function() {
-        $('#mNN').attr('data-mode', 'add').data('pending-dopravne', null);
+        $('#mNN').attr('data-mode', 'add').data('pending-dopravne', null).data('pending-lhuta', null);
         $('#mNN .modal-title').html('<i class="glyphicon glyphicon-plus"></i> Nová nabídka');
         $('#mNNSave').text('Uložit nabídku').addClass('btn-primary').removeClass('btn-warning');
         $('#mNNId').val($(this).data('id'));
@@ -708,6 +740,10 @@ $(document).ready(function() {
         if ($(this).val() === 'custom') $('#mNNDopravaCustomWrapper').slideDown(200); else $('#mNNDopravaCustomWrapper').slideUp(200);
     });
 
+    $('#mNNLhuta').on('change', function() {
+        if ($(this).val() === 'custom') $('#mNNLhutaCustomWrapper').slideDown(200); else $('#mNNLhutaCustomWrapper').slideUp(200);
+    });
+
     $('#mNN').on('show.bs.modal', function () {
         var mode = $(this).attr('data-mode');
         $('#mNNDopravaHint').remove();
@@ -715,11 +751,13 @@ $(document).ready(function() {
             $('#mNNDoprava, #mNNDopravaCustom').val('');
             $('#mNNDopravaWrapper, #mNNDopravaCustomWrapper, #mNNKurzInfo').hide();
             $('#mNNMena').val('CZK');
+            applyMNNLhuta(0);
             return;
         }
-        // edit: předvyplnit dopravné z nabídky
+        // edit: předvyplnit dopravné + lhůtu z nabídky
         var pending = $(this).data('pending-dopravne');
         applyMNNDoprava(pending);
+        applyMNNLhuta($(this).data('pending-lhuta'));
         var cena = parseFloat($('#mNNCena').val()) || 0;
         if (cena > 0) {
             $('#mNNDopravaWrapper').show();
@@ -1058,6 +1096,42 @@ $(document).ready(function() {
 
     $(document).on('click', '.btn-toggle-upload', function(e) { e.preventDefault(); $('#upload' + $(this).data('target')).slideToggle(); $('#btnDoUpload').slideDown(); });
     $(document).on('change', '#mWFFileLab', function() { if (this.files.length > 0) $('#mWFSarzeBox').slideDown(); else if (!cur.hasLab) $('#mWFSarzeBox').slideUp(); });
+    $(document).on('change', '#mWFLhuta', function() {
+        if ($(this).val() === 'custom') $('#mWFLhutaCustomWrapper').slideDown(200); else $('#mWFLhutaCustomWrapper').slideUp(200);
+    });
+
+    function applyWFLhuta(days) {
+        if (!$('#mWFLhuta').length) return;
+        var presets = { '14': 1, '28': 1, '42': 1, '56': 1, '84': 1, '112': 1 };
+        var n = parseInt(days, 10) || 0;
+        if (n <= 0) {
+            $('#mWFLhuta').val('');
+            $('#mWFLhutaCustom').val('');
+            $('#mWFLhutaCustomWrapper').hide();
+            return;
+        }
+        var key = String(n);
+        if (presets[key]) {
+            $('#mWFLhuta').val(key);
+            $('#mWFLhutaCustom').val('');
+            $('#mWFLhutaCustomWrapper').hide();
+        } else {
+            $('#mWFLhuta').val('custom');
+            $('#mWFLhutaCustom').val(n);
+            $('#mWFLhutaCustomWrapper').show();
+        }
+    }
+
+    function readWFLhutaDays() {
+        if (!$('#mWFLhuta').length) return null;
+        var v = $('#mWFLhuta').val();
+        if (!v) return '';
+        if (v === 'custom') {
+            var c = parseInt($('#mWFLhutaCustom').val(), 10) || 0;
+            return c > 0 ? String(c) : '';
+        }
+        return v;
+    }
 
     $(document).on('click', '.btn-wf', function() {
         var b = $(this); cur.id = b.data('id'); cur.st = b.data('status');
@@ -1065,6 +1139,7 @@ $(document).ready(function() {
         $('#mWFQty, #mWFFileSpec, #mWFFileLab, #mWFFileOther').val(''); $('#mWFFileStatus').html('');
         $('#btnDoUpload, #uploadTDS, #uploadCOA, #uploadOther').hide();
         $('#mWFQtyBox').toggle(b.data('need-qty') == 1); $('#mWFItemCodeBox').toggle(b.data('final') == 1);
+        applyWFLhuta(b.data('lhuta'));
         var fStr = b.data('files'); cur.hasLab = (fStr && fStr.toString().indexOf('~lab') !== -1);
         var h = { TDS: '', COA: '', Other: '' };
         if (fStr && fStr.toString().length > 0) {
@@ -1101,6 +1176,14 @@ $(document).ready(function() {
                     });
                     $('#mWFFileSpec, #mWFFileLab, #mWFFileOther').val(''); $('#btnDoUpload, #uploadTDS, #uploadCOA, #uploadOther').hide();
                     setTimeout(function() { $('#mWFFileStatus').empty(); }, 3000);
+                    // Po nahrání souborů rovnou uložit i případnou změnu lhůty
+                    var lhuta = readWFLhutaDays();
+                    if (lhuta !== null) {
+                        $.post('includes/update_status_nabidka.php', {
+                            id: cur.id, status: 'no_change', poznamka: '', sarze: $('#mWFSarze').val() || '',
+                            dodaci_lhuta_dny: lhuta
+                        });
+                    }
                     safeReload(); if(callback) callback();
                 } else { $('#mWFFileStatus').html('<b class="text-danger">' + response + '</b>'); }
             }
@@ -1111,7 +1194,10 @@ $(document).ready(function() {
     $('#mWFSave').on('click', function() {
         var btn = $(this); var sarzeVal = $('#mWFSarze').val(); btn.prop('disabled', true).text('Ukládám...');
         executeUpload(function() {
-            $.post('includes/update_status_nabidka.php', { id: cur.id, status: cur.st, poznamka: $('#mWFNote').val(), qty: $('#mWFQty').val(), sarze: sarzeVal }, function() { $('#mWF').modal('hide'); btn.prop('disabled', false).text('Potvrdit'); safeReload(); });
+            var payload = { id: cur.id, status: cur.st, poznamka: $('#mWFNote').val(), qty: $('#mWFQty').val(), sarze: sarzeVal };
+            var lhuta = readWFLhutaDays();
+            if (lhuta !== null) payload.dodaci_lhuta_dny = lhuta;
+            $.post('includes/update_status_nabidka.php', payload, function() { $('#mWF').modal('hide'); btn.prop('disabled', false).text('Potvrdit'); safeReload(); });
         });
     });
     $(document).on('click', '.btn-delete-file', function() {

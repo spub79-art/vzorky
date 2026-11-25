@@ -141,6 +141,7 @@ foreach ($pozadavky as $row) {
                 } elseif (in_array($s_id, nabidkaFaze2Statusy())) {
                     $p2_active = true; $p2_visible = true;
                 } else {
+                    // bez ceny, cena ke schválení (2) i ostatní výběrové stavy → 1. fáze
                     $p1_active = true; $p1_visible = true;
                 }
             } else {
@@ -218,6 +219,7 @@ foreach ($pozadavky as $row) {
                                     if (!$is_ko) {
                                         if (in_array($s_id, nabidkaFaze3Statusy())) $phase_of_offer = 3;
                                         elseif (in_array($s_id, nabidkaFaze2Statusy())) $phase_of_offer = 2;
+                                        elseif (in_array($s_id, nabidkaFaze1Statusy())) $phase_of_offer = 1;
                                     }
 
                                     if ($is_total_cancel && $col['id'] == 1) {
@@ -302,18 +304,6 @@ foreach ($pozadavky as $row) {
                                                data-id="<?= $row['id'] ?>"
                                                data-sur="<?= htmlspecialchars($row['surovina_nazev']) ?>"
                                                title="Urgovat řešitele (Pošle upozornění zodpovědnému oddělení na Telegram)"></i>
-                                        <?php endif; ?>
-
-                                        <?php if ($can_nakup && !$is_total_cancel): ?>
-                                            <?php
-                                            $snooze_active = !empty($row['souhrn_snooze_do']) && strtotime($row['souhrn_snooze_do']) > time();
-                                            ?>
-                                            <i class="glyphicon glyphicon-time <?= $snooze_active ? 'text-primary' : 'text-muted' ?> btn-digest-snooze no-detail-trigger"
-                                               style="pointer-events: auto; cursor: pointer; font-size: 14px; margin-right: 8px;"
-                                               data-id="<?= $row['id'] ?>"
-                                               data-snooze-until="<?= htmlspecialchars($row['souhrn_snooze_do'] ?? '', ENT_QUOTES) ?>"
-                                               data-snooze-note="<?= htmlspecialchars($row['souhrn_snooze_poznamka'] ?? '', ENT_QUOTES) ?>"
-                                               title="<?= $snooze_active ? 'Souhrn: dlouhé dodání do ' . date('j.n.', strtotime($row['souhrn_snooze_do'])) : 'Souhrn: snížit prioritu (dlouhé dodání)' ?>"></i>
                                         <?php endif; ?>
 
                                         <?php if (!$is_orders && !$is_total_cancel): ?>

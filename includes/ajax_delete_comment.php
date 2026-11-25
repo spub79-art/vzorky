@@ -1,6 +1,8 @@
 <?php
 session_start();
 include_once("db_connect.php");
+include_once(__DIR__ . '/permissions.php');
+session_ensure_identity($conn);
 if (empty($_SESSION['uid'])) die("Nepovolený přístup.");
 
 $id = intval($_POST['id']);

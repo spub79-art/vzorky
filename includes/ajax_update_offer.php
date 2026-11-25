@@ -15,6 +15,9 @@ $moq_mj = trim($_POST['moq_mj'] ?? 'kg');
 $poznamka_vstup = nabidka_strip_dopravne(trim($_POST['poznamka_nakup'] ?? ''));
 $has_dopravne_field = array_key_exists('dopravne', $_POST);
 $dopravne_raw = trim((string)($_POST['dopravne'] ?? ''));
+$has_lhuta_field = array_key_exists('dodaci_lhuta_dny', $_POST);
+$lhuta_dny = $has_lhuta_field ? nabidka_parse_lhuta_post($_POST['dodaci_lhuta_dny'] ?? '') : null;
+$has_lhuta_col = nabidka_has_lhuta_column($conn);
 $dodavatel_raw = trim($_POST['dodavatel_raw'] ?? '');
 
 $user_id = !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : null;
@@ -33,6 +36,11 @@ if ($has_dopravne_field) {
     } else {
         $audit_bits[] = 'Dopravné zrušeno';
     }
+}
+if ($has_lhuta_field && $has_lhuta_col) {
+    $audit_bits[] = ($lhuta_dny !== null)
+        ? nabidka_lhuta_title($lhuta_dny)
+        : 'Dodací lhůta zrušena';
 }
 $audit_entry = "\n[OPRAVA - {$user_name} - " . date("j.n. H:i") . "]: " . implode(' · ', $audit_bits);
 
@@ -76,6 +84,12 @@ if ($has_dopravne_field) {
 }
 $poznamka_final = $note_base . $audit_entry;
 
+// Lhůta jako literál (NULL nebo int) — bind_param u NULL+i je nespolehlivý
+$lhuta_sql = '';
+if ($has_lhuta_field && $has_lhuta_col) {
+    $lhuta_sql = ', dodaci_lhuta_dny = ' . ($lhuta_dny === null ? 'NULL' : (int)$lhuta_dny);
+}
+
 if ($id_dodavatel > 0) {
     $sql = "UPDATE pozadavky_nabidky SET 
             id_dodavatel = ?,
@@ -85,7 +99,8 @@ if ($id_dodavatel > 0) {
             mena = ?,
             poznamka_nakup = ?,
             id_user_posledni_zmena = ?,
-            id_status = ? 
+            id_status = ?
+            $lhuta_sql
             WHERE id = ? AND id_status IN ($status_list)";
 
     $stmt = $conn->prepare($sql);
@@ -98,7 +113,8 @@ if ($id_dodavatel > 0) {
             mena = ?,
             poznamka_nakup = ?,
             id_user_posledni_zmena = ?,
-            id_status = ? 
+            id_status = ?
+            $lhuta_sql
             WHERE id = ? AND id_status IN ($status_list)";
 
     $stmt = $conn->prepare($sql);

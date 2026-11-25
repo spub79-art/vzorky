@@ -3,6 +3,71 @@
  * Centrální oprávnění — role vs. rozšířený přístup k nákupu.
  */
 
+/**
+ * Doplní chybějící $_SESSION['uid'] (a role) ze staré session, kde je jen jméno.
+ * Typicky po nasazení uid do loginu — jinak AJAX končí na „Nepovolený přístup“.
+ */
+function session_ensure_identity($conn) {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    if (empty($_SESSION['username'])) {
+        return false;
+    }
+    if (!empty($_SESSION['uid'])) {
+        return true;
+    }
+    if (!$conn) {
+        return false;
+    }
+
+    $tbl = defined('DB_TBL_USERS') ? DB_TBL_USERS : 'users';
+    $login = trim((string)($_SESSION['loginname'] ?? ''));
+    $jmeno = is_array($_SESSION['username']) ? ($_SESSION['username'][0] ?? '') : (string)$_SESSION['username'];
+    $jmeno = trim($jmeno);
+
+    $row = null;
+    if ($login !== '') {
+        $stmt = mysqli_prepare($conn, "SELECT id, jmeno, login, admin, vyvoj, orders, kvalita, cumil,
+                IFNULL(portfolio, 0) AS portfolio, IFNULL(nakup_pristup, 0) AS nakup_pristup
+            FROM $tbl WHERE login = ? LIMIT 1");
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 's', $login);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            $row = $res ? mysqli_fetch_assoc($res) : null;
+            mysqli_stmt_close($stmt);
+        }
+    }
+    if (!$row && $jmeno !== '') {
+        $stmt = mysqli_prepare($conn, "SELECT id, jmeno, login, admin, vyvoj, orders, kvalita, cumil,
+                IFNULL(portfolio, 0) AS portfolio, IFNULL(nakup_pristup, 0) AS nakup_pristup
+            FROM $tbl WHERE jmeno = ? LIMIT 1");
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, 's', $jmeno);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            $row = $res ? mysqli_fetch_assoc($res) : null;
+            mysqli_stmt_close($stmt);
+        }
+    }
+    if (!$row) {
+        return false;
+    }
+
+    $_SESSION['uid'] = (int)$row['id'];
+    $_SESSION['username'] = $row['jmeno'];
+    $_SESSION['loginname'] = $row['login'];
+    $_SESSION['adm'] = (int)$row['admin'];
+    $_SESSION['vyvoj'] = (int)$row['vyvoj'];
+    $_SESSION['orders'] = (int)$row['orders'];
+    $_SESSION['kvalita'] = (int)$row['kvalita'];
+    $_SESSION['cumil'] = (int)$row['cumil'];
+    $_SESSION['portfolio'] = (int)($row['portfolio'] ?? 0);
+    $_SESSION['nakup_pristup'] = (int)($row['nakup_pristup'] ?? 0);
+    return true;
+}
+
 function userCanNakup() {
     return !empty($_SESSION['adm'])
         || !empty($_SESSION['orders'])

@@ -51,7 +51,9 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
     if ($is_adm) {
         $needs_action = true;
     } elseif ($can_nakup) {
-        if ($filter_phase == 2 && ((in_array($p_status_id, [3, STATUS_NABIDKA_BEZ_CENY]) && !$has_spec) || in_array($p_status_id, [9, 8]))) $needs_action = true;
+        // Bez ceny zůstává v 1. fázi — zvýraznit tam (doplnit cenu / TDS)
+        if ($filter_phase == 1 && $p_status_id == STATUS_NABIDKA_BEZ_CENY) $needs_action = true;
+        if ($filter_phase == 2 && ((in_array($p_status_id, [3]) && !$has_spec) || in_array($p_status_id, [9, 8]))) $needs_action = true;
         if (!$has_lab && in_array($p_status_id, [12, 13, 10, 4, 8, 11])) $needs_action = true;
     } elseif ($is_quality) {
         if ($p_status_id == 12 && $has_spec) $needs_action = true;
@@ -95,7 +97,8 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
 
     $poznamka_cena = $p['poznamka_cena'] ?? '';
     $wf_return_st = ($p_status_id == 9) ? nabidkaStatusPoDoplneniDokumentace($poznamka_cena) : 'no_change';
-    $wf_attrs = "class='offer-file-badge is-dashed btn-wf' data-id='$p_id' data-status='".($p_status_id == 9 ? $wf_return_st : 'no_change')."' data-upload='1' data-sarze='".htmlspecialchars($p_sarze)."' data-files='".htmlspecialchars($p_files_str)."'";
+    $wf_lhuta = (int)($p['dodaci_lhuta_dny'] ?? 0);
+    $wf_attrs = "class='offer-file-badge is-dashed btn-wf' data-id='$p_id' data-status='".($p_status_id == 9 ? $wf_return_st : 'no_change')."' data-upload='1' data-sarze='".htmlspecialchars($p_sarze)."' data-files='".htmlspecialchars($p_files_str)."' data-lhuta='$wf_lhuta'";
 
     $tds_badge = $has_spec
         ? "<a href='#' class='offer-file-badge btn-open-files-modal' data-id='$p_id' style='color:#337ab7; border-color:#337ab7; background-color:#eef5fa;' title='Zobrazit soubory'><i class='glyphicon glyphicon-file'></i> TDS</a>"
@@ -128,6 +131,12 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                         <span class="text-muted" style="font-size: 1em; margin-right: 4px;">#<?= $p_id ?></span>
                         <?= htmlspecialchars($dodavatel_nazev) ?>
                     </span>
+                    <?php
+                    $off_lhuta = (int)($p['dodaci_lhuta_dny'] ?? 0);
+                    if ($off_lhuta > 0) {
+                        echo render_lhuta_badge($off_lhuta, 'md');
+                    }
+                    ?>
                     <div class="offer-files-row">
                         <?= $tds_badge ?>
                         <?= $coa_badge ?>

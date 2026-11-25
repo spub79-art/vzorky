@@ -50,9 +50,9 @@ function digest_offer_workflow($st, $has_spec, $has_lab) {
             $actor_label = 'Nákup';
             $dept_actions['nakup'] = $has_spec
                 ? 'Doplnit cenu (pak schválí Vývoj)'
-                : 'Nahrát TDS (dokumentace bez ceny)';
+                : 'Doplnit cenu / nahrát TDS (zatím bez ceny)';
             $dept_next['vyvoj'] = 'Schválit cenu (CENA OK)';
-            $kontext_short = 'čeká Nákup · dokumentace';
+            $kontext_short = 'čeká Nákup · bez ceny';
             break;
         case 12:
             $actor = 'kvalita';
@@ -436,31 +436,7 @@ function digest_build_pipeline($conn, $channel) {
         }
     }
 
-    if ($channel === 'vyvoj') {
-        $snooze_rows = [];
-        foreach ($req_map as $rid => $pack) {
-            $req = $pack['request'];
-            if (!function_exists('digest_is_snooze_active') || !digest_is_snooze_active($req)) {
-                continue;
-            }
-            $row = array_merge($req, [
-                'id' => $rid,
-                'stav_text' => 'Dlouhé dodání — snížená priorita v Souhrnu',
-                'ceka_detail' => digest_ceka_detail('nakup', $req),
-            ]);
-            $snooze_rows[] = $row;
-        }
-        if (!empty($snooze_rows)) {
-            digest_enrich_rows($conn, $snooze_rows, 'vyvoj');
-            digest_sort_rows($snooze_rows);
-            $batches[] = [
-                'title' => 'Dlouhé dodání (informativně)',
-                'color' => '#95a5a6',
-                'rows' => $snooze_rows,
-                'dimmed' => true,
-            ];
-        }
-    }
+    // Sekce „Souhrn snooze / dlouhé dodání“ zrušena — nahrazeno šnekem u nabídky (dodaci_lhuta_dny).
 
     return ['bands' => $bands_raw, 'batches' => $batches];
 }

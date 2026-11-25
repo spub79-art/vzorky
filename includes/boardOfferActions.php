@@ -60,7 +60,10 @@ function renderOfferActionButtons(array $p, array $ctx) {
     if ($is_adm) {
         $needs_action = true;
     } elseif ($can_nakup) {
-        if (($detail_mode || $filter_phase === 2) && ((in_array($p_status_id, [3, STATUS_NABIDKA_BEZ_CENY]) && !$has_spec) || in_array($p_status_id, [9, 8]))) {
+        if (($detail_mode || $filter_phase === 1) && $p_status_id == STATUS_NABIDKA_BEZ_CENY) {
+            $needs_action = true;
+        }
+        if (($detail_mode || $filter_phase === 2) && ((in_array($p_status_id, [3]) && !$has_spec) || in_array($p_status_id, [9, 8]))) {
             $needs_action = true;
         }
         if (!$has_lab && in_array($p_status_id, [12, 13, 10, 4, 8, 11])) {
@@ -98,6 +101,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
             data-moq-qty="<?= htmlspecialchars($p['moq_mnozstvi'] ?? '0') ?>"
             data-moq-mj="<?= htmlspecialchars($p['moq_mj'] ?? 'kg') ?>"
             data-dopravne="<?= htmlspecialchars($dopravne_attr) ?>"
+            data-lhuta="<?= (int)($p['dodaci_lhuta_dny'] ?? 0) ?>"
             data-poznamka="">
             <i class="glyphicon glyphicon-pencil"></i> UPRAVIT CENU
         </button>
@@ -240,7 +244,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
             }
         }
         ?>
-        <button class="<?= $btn ?> <?= $btn_class ?> btn-wf" data-id="<?= $p_id ?>" data-status="<?= ($p_status_id == 9 ? nabidkaStatusPoDoplneniDokumentace($poznamka_cena) : 'no_change') ?>" data-upload="1" data-sarze="<?= htmlspecialchars($p_sarze) ?>" data-note="" data-files="<?= htmlspecialchars($p_files_str) ?>"><?= $btn_text ?></button>
+        <button class="<?= $btn ?> <?= $btn_class ?> btn-wf" data-id="<?= $p_id ?>" data-status="<?= ($p_status_id == 9 ? nabidkaStatusPoDoplneniDokumentace($poznamka_cena) : 'no_change') ?>" data-upload="1" data-sarze="<?= htmlspecialchars($p_sarze) ?>" data-note="" data-files="<?= htmlspecialchars($p_files_str) ?>" data-lhuta="<?= (int)($p['dodaci_lhuta_dny'] ?? 0) ?>"><?= $btn_text ?></button>
     <?php endif;
 
     if ($layout === 'detail') {
@@ -263,7 +267,6 @@ function renderRequestDetailToolbar(array $req, array $perms) {
     $id_nakupci = (int)($req['id_nakupci'] ?? 0);
     $nakupci_jmeno = trim($req['nakupci_jmeno'] ?? '');
     $is_my_nakup_req = ($id_nakupci > 0 && $id_nakupci === $current_uid);
-    $snooze_active = !empty($req['souhrn_snooze_do']) && strtotime($req['souhrn_snooze_do']) > time();
     $surovina = htmlspecialchars($req['surovina_nazev'] ?? '', ENT_QUOTES);
 
     ob_start();
@@ -279,15 +282,6 @@ function renderRequestDetailToolbar(array $req, array $perms) {
         <button type="button" class="btn btn-xs btn-warning btn-urge-task" data-id="<?= $id ?>" data-sur="<?= $surovina ?>"
             title="Urgovat řešitele">
             <i class="glyphicon glyphicon-flash"></i> Urgovat
-        </button>
-        <?php endif; ?>
-
-        <?php if ($can_nakup && !$is_total_cancel): ?>
-        <button type="button" class="btn btn-xs btn-default btn-digest-snooze" data-id="<?= $id ?>"
-            data-snooze-until="<?= htmlspecialchars($req['souhrn_snooze_do'] ?? '', ENT_QUOTES) ?>"
-            data-snooze-note="<?= htmlspecialchars($req['souhrn_snooze_poznamka'] ?? '', ENT_QUOTES) ?>"
-            title="<?= $snooze_active ? 'Souhrn: dlouhé dodání' : 'Souhrn: snížit prioritu' ?>">
-            <i class="glyphicon glyphicon-time <?= $snooze_active ? 'text-primary' : 'text-muted' ?>"></i> Souhrn snooze
         </button>
         <?php endif; ?>
 
