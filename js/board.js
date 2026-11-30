@@ -1435,4 +1435,114 @@ $(document).ready(function() {
         }
     });
 
+    // =========================================================================
+    // FRONTA KVALITY (MVP) — přepínač, accordion, touch checklist
+    // =========================================================================
+    (function initKvalitaFronta() {
+        var $bar = $('#kvalita-view-bar');
+        if (!$bar.length) return;
+
+        var storageKey = 'vzorky_kvalita_view';
+        var def = $bar.data('default') || 'fronta';
+        var saved = null;
+        try { saved = localStorage.getItem(storageKey); } catch (e) {}
+        var view = (saved === 'fronta' || saved === 'board') ? saved : def;
+
+        function applyView(v) {
+            view = v;
+            $bar.find('.kf-view-btn').removeClass('btn-success active').addClass('btn-default');
+            $bar.find('.kf-view-btn[data-view="' + v + '"]').removeClass('btn-default').addClass('btn-success active');
+            if (v === 'fronta') {
+                $('#kvalita-fronta').show();
+                $('#board-container').hide();
+            } else {
+                $('#kvalita-fronta').hide();
+                $('#board-container').show();
+                if (typeof refreshHistoryPreviews === 'function') {
+                    setTimeout(refreshHistoryPreviews, 50);
+                }
+            }
+            try { localStorage.setItem(storageKey, v); } catch (e) {}
+        }
+        applyView(view);
+
+        $bar.on('click', '.kf-view-btn', function() {
+            applyView($(this).data('view'));
+        });
+
+        $(document).on('click', '.kf-toggle-row', function(e) {
+            e.preventDefault();
+            var $row = $(this).closest('.kf-row');
+            var open = $row.hasClass('is-open');
+            $('.kf-row.is-open').removeClass('is-open').find('.kf-row-body').slideUp(150);
+            if (!open) {
+                $row.addClass('is-open').find('.kf-row-body').slideDown(150);
+            }
+        });
+
+        function refreshRowProgress($row) {
+            var $steps = $row.find('.kf-step');
+            var total = $steps.length;
+            var done = $steps.filter('.is-done').length;
+            var pct = total ? Math.round(100 * done / total) : 0;
+            $row.find('.kf-progress-bar').css('width', pct + '%');
+            $row.find('.kf-progress-label').text(done + '/' + total);
+            var all = total > 0 && done === total;
+            $row.find('.kf-btn-ok').prop('disabled', !all);
+        }
+
+        $(document).on('click', '.kf-step', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var $btn = $(this);
+            var $row = $btn.closest('.kf-row');
+            var offerId = $btn.data('offer-id');
+            var step = $btn.data('step');
+            var nowDone = !$btn.hasClass('is-done');
+
+            if (nowDone) {
+                $btn.removeClass('is-pending').addClass('is-done')
+                    .attr('aria-pressed', 'true')
+                    .find('.kf-step-check i').removeClass('glyphicon-unchecked').addClass('glyphicon-ok');
+            } else {
+                $btn.removeClass('is-done').addClass('is-pending')
+                    .attr('aria-pressed', 'false')
+                    .find('.kf-step-check i').removeClass('glyphicon-ok').addClass('glyphicon-unchecked');
+            }
+            refreshRowProgress($row);
+
+            $.post('includes/ajax_kvalita_checklist.php', {
+                id: offerId,
+                step: step,
+                val: nowDone ? 1 : 0
+            }).fail(function() {
+                // UX necháme lokálně; při chybě migrace stačí soft fail
+            });
+        });
+
+        $(document).on('click', '.kf-btn-files', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var id = $(this).data('id');
+            var $trigger = $('.btn-open-files-modal[data-id="' + id + '"]').first();
+            if ($trigger.length) {
+                $trigger.trigger('click');
+            } else {
+                $('#mOfferFilesContent').html('<div style="text-align:center;color:#999;padding:20px;"><i class="glyphicon glyphicon-refresh spinning"></i></div>');
+                $('#mOfferFiles').modal('show');
+                $.post('includes/ajax_offer_files_modal.php', { id: id }, function(data) {
+                    $('#mOfferFilesContent').html(data);
+                });
+            }
+        });
+
+        $(document).on('click', '.kf-btn-ok[disabled]', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof sysAlert === 'function') {
+                sysAlert('Nejdřív odboukej všechny body checklistu.', 'warning');
+            }
+        });
+    })();
+
 }); // KONEC $(document).ready()

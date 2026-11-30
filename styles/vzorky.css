@@ -1665,3 +1665,138 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 .btn-symptom.active-lepivy, .btn-symptom.active-olej { background: #fff0f0; border-color: #e74c3c; color: #e74c3c; box-shadow: inset 0 1px 3px rgba(0,0,0,0.1); }
 .phase-indicator { display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 11px; margin-bottom: 10px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+/* =========================================
+   FRONTA KVALITY (MVP) — mobilní accordion
+   ========================================= */
+.kf-view-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	padding: 0 15px 12px;
+}
+.kf-view-hint { font-size: 12px; }
+.kf-fronta { padding: 0 10px 24px; max-width: 720px; margin: 0 auto; }
+.kf-list { display: flex; flex-direction: column; gap: 8px; }
+.kf-row {
+	background: #fff;
+	border: 1px solid #dce0e5;
+	border-radius: 8px;
+	overflow: hidden;
+	box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+.kf-row.is-urgent { border-color: #e74c3c; box-shadow: 0 0 0 1px rgba(231,76,60,0.25); }
+.kf-row.is-open { border-color: #337ab7; }
+.kf-row-head {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 14px;
+	border: 0;
+	background: #fafbfc;
+	text-align: left;
+	min-height: 56px;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+.kf-row.is-open .kf-row-head { background: #eef5fa; }
+.kf-row-main { flex: 1; min-width: 0; }
+.kf-row-title { font-size: 14px; line-height: 1.3; }
+.kf-row-title .label { margin-right: 4px; vertical-align: middle; }
+.kf-row-meta { margin-top: 4px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.kf-progress-wrap {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+.kf-progress {
+	width: 72px;
+	height: 10px;
+	background: #e5e8ec;
+	border-radius: 6px;
+	overflow: hidden;
+}
+.kf-progress-bar {
+	height: 100%;
+	background: #5cb85c;
+	border-radius: 6px;
+	transition: width 0.2s ease;
+}
+.kf-progress-label { font-size: 12px; font-weight: 700; color: #555; min-width: 32px; }
+.kf-chevron { color: #888; transition: transform 0.15s; }
+.kf-row.is-open .kf-chevron { transform: rotate(180deg); }
+.kf-row-body { border-top: 1px solid #e8ebef; background: #fff; }
+.kf-wizard { padding: 12px 14px 16px; }
+.kf-wizard-intro { font-size: 13px; color: #555; margin: 0 0 12px; }
+.kf-steps { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.kf-step {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	width: 100%;
+	min-height: 56px;
+	padding: 12px 14px;
+	border-radius: 8px;
+	border: 2px solid #d0d5db;
+	background: #fff8e6;
+	text-align: left;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+.kf-step.is-pending {
+	border-color: #f0ad4e;
+	box-shadow: 0 0 0 1px rgba(240,173,78,0.35);
+}
+.kf-step.is-done {
+	background: #f3faf3;
+	border-color: #5cb85c;
+	box-shadow: none;
+}
+.kf-step-check {
+	flex-shrink: 0;
+	width: 36px;
+	height: 36px;
+	border-radius: 8px;
+	background: #fff;
+	border: 2px solid #bbb;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 18px;
+	color: #888;
+}
+.kf-step.is-done .kf-step-check {
+	background: #5cb85c;
+	border-color: #5cb85c;
+	color: #fff;
+}
+.kf-step-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kf-step-label { font-size: 15px; font-weight: 700; color: #222; line-height: 1.25; }
+.kf-step-hint { font-size: 12px; color: #666; line-height: 1.35; }
+.kf-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	position: sticky;
+	bottom: 0;
+	padding-top: 8px;
+	background: linear-gradient(to bottom, rgba(255,255,255,0), #fff 28%);
+}
+.kf-actions .btn-lg {
+	flex: 1 1 40%;
+	min-height: 48px;
+	font-size: 15px;
+	font-weight: 700;
+}
+.kf-actions .kf-btn-ok { flex: 1 1 100%; }
+.kf-actions .kf-btn-ok[disabled] { opacity: 0.45; }
+
+@media (max-width: 767px) {
+	.kf-fronta { padding: 0 8px 28px; }
+	.kf-view-bar { padding: 0 8px 10px; }
+	.kf-progress { width: 56px; }
+	.kf-row-title { font-size: 13px; }
+}

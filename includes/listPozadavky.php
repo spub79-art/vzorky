@@ -179,6 +179,10 @@ foreach ($pozadavky as $row) {
     <?php endif; ?>
 </div>
 
+<?php if ($is_quality || $is_adm): ?>
+    <?php include __DIR__ . '/listKvalitaFronta.php'; ?>
+<?php endif; ?>
+
 <div class="row" id="board-container">
     <?php
     $cols = [
