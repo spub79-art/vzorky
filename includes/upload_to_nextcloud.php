@@ -174,6 +174,18 @@ if (count($uploaded_db_strings) > 0) {
     zapis_do_historie($conn, $id_pozadavek, $id_nabidka, 'soubor', $log_text);
     // ========================================================
 
+    // Po TDS ve stavu CENA OK → automaticky kvalitě (bez tlačítka PŘEDAT KVALITĚ)
+    $uploaded_spec = false;
+    foreach ($uploaded_db_strings as $uds) {
+        if (substr($uds, -5) === '~spec') {
+            $uploaded_spec = true;
+            break;
+        }
+    }
+    if ($uploaded_spec && function_exists('nabidka_auto_predani_kvalite_po_tds')) {
+        nabidka_auto_predani_kvalite_po_tds($conn, (int)$id_nabidka);
+    }
+
     @file_put_contents('last_change.txt', time());
 
     if (count($errors) > 0) echo "Částečně nahráno, chyby: " . implode(", ", $errors);

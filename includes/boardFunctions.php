@@ -495,11 +495,58 @@ function nabidkaMaVzorekDorazeny($off_or_date) {
 }
 
 /**
- * Označí fyzické dorazení vzorku.
- * Status se posune na 10 (Dorazilo / lab) jen ze stavů 11 (Objednáno) nebo 8 (Nutri OK — vzorek už je tu, přeskočí OBJEDNÁNO).
- * Jinak jen uloží datum a historii — docs/cena mohou běžet dál.
+ * Marker v poznamka_cena — předčasné dorazení (mimo standardní postup).
+ */
+function nabidka_early_dorazil_marker() {
+    return '[WF_EARLY_DORAZIL]';
+}
+
+function nabidkaMaPredcasneDorazeni($off) {
+    if (!is_array($off)) {
+        return false;
+    }
+    if (!nabidkaMaVzorekDorazeny($off)) {
+        return false;
+    }
+    $pozn = (string)($off['poznamka_cena'] ?? '');
+    return strpos($pozn, nabidka_early_dorazil_marker()) !== false;
+}
+
+/**
+ * Odchylky od klasického postupu — pro banner na kartě.
+ * @return array{code:string,title:string,hint:string}|null
+ */
+function nabidka_out_of_flow(array $p) {
+    $st = (int)($p['id_status'] ?? 0);
+    if (nabidkaJeZamitnuta($st) || nabidkaJeOdlozena($st) || $st === 6) {
+        return null;
+    }
+
+    if (nabidkaMaPredcasneDorazeni($p) && in_array($st, [10, 4], true)) {
+        return [
+            'code' => 'dorazil_predcasne',
+            'title' => 'Mimo postup: vzorek v labu předčasně',
+            'hint' => 'Dorazilo dřív, než proběhla všechna schválení / OBJEDNÁNO. Dokončete chybějící kroky — nabídka tu „nemá co dělat“ jako standard.',
+        ];
+    }
+
+    [$has_spec, $has_lab] = nabidka_parse_file_flags($p['seznam_souboru'] ?? '');
+    if (!$has_lab && in_array($st, [10, 4], true)) {
+        return [
+            'code' => 'lab_bez_coa',
+            'title' => 'V labu chybí COA',
+            'hint' => 'Bez COA (a šarže) nelze korektně uzavřít technologický test.',
+        ];
+    }
+
+    return null;
+}
+
+/**
+ * Označí fyzické dorazení vzorku — vždy posune do 3. sloupce (stav 10).
+ * Ze stavu jiného než OBJEDNÁNO (11) = předčasné (mimo postup) + marker [WF_EARLY_DORAZIL].
  *
- * @return array{advanced:bool,status:int}|false
+ * @return array{advanced:bool,status:int,early:bool}|false
  */
 function nabidka_mark_vzorek_dorazil($conn, array $row, $datum = null) {
     $id = (int)($row['id'] ?? 0);
@@ -509,46 +556,117 @@ function nabidka_mark_vzorek_dorazil($conn, array $row, $datum = null) {
     }
 
     $st = (int)($row['id_status'] ?? 0);
+    if ($st === 6 || nabidkaJeZamitnuta($st) || nabidkaJeOdlozena($st)) {
+        return false;
+    }
+
     $today = $datum ?: date('Y-m-d');
     $today_sql = mysqli_real_escape_string($conn, $today);
     $already = nabidkaMaVzorekDorazeny($row);
+    $already_lab = in_array($st, [10, 4], true);
 
-    $advance = in_array($st, [11, 8], true);
-    $new_st = $advance ? 10 : $st;
-
-    if ($advance) {
-        $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET
-            vzorek_dorazil = IF(vzorek_dorazil IS NULL OR vzorek_dorazil = '0000-00-00', '$today_sql', vzorek_dorazil),
-            id_status = 10,
-            updated_at = NOW()
-            WHERE id = $id");
-        if (!$ok) {
-            return false;
-        }
-        mysqli_query($conn, "UPDATE pozadavky SET id_status = 10 WHERE id = $req_id");
-        $check = mysqli_query($conn, "SELECT id FROM technologicke_testy WHERE id_nabidka = $id");
-        if ($check && mysqli_num_rows($check) == 0) {
-            mysqli_query($conn, "INSERT INTO technologicke_testy (id_nabidka) VALUES ($id)");
-        }
-        if (!$already) {
-            zapis_do_historie($conn, $req_id, $id, 'status', 'Vzorek fyzicky dorazil → DORAZILO (lab)', (string)$st, '10');
-        }
-    } else {
-        if ($already) {
-            return ['advanced' => false, 'status' => $st];
-        }
-        $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET
-            vzorek_dorazil = '$today_sql',
-            updated_at = NOW()
-            WHERE id = $id");
-        if (!$ok) {
-            return false;
-        }
-        $d_fmt = date('j.n.Y', strtotime($today));
-        zapis_do_historie($conn, $req_id, $id, 'status', "Vzorek fyzicky dorazil ($d_fmt) — workflow pokračuje dál", (string)$st, (string)$st);
+    // Standard jen z OBJEDNÁNO; cokoliv dřív = mimo postup (ale stejně do sloupce 3).
+    $early = !in_array($st, [11, 10, 4], true);
+    $marker = nabidka_early_dorazil_marker();
+    $marker_sql = '';
+    if ($early && strpos((string)($row['poznamka_cena'] ?? ''), $marker) === false) {
+        $marker_esc = mysqli_real_escape_string($conn, "\n" . $marker);
+        $marker_sql = ", poznamka_cena = CONCAT(IFNULL(poznamka_cena,''), '$marker_esc')";
     }
 
-    return ['advanced' => $advance, 'status' => $new_st];
+    if ($already && $already_lab) {
+        return ['advanced' => false, 'status' => $st, 'early' => nabidkaMaPredcasneDorazeni($row)];
+    }
+
+    $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET
+        vzorek_dorazil = IF(vzorek_dorazil IS NULL OR vzorek_dorazil = '0000-00-00', '$today_sql', vzorek_dorazil),
+        id_status = 10,
+        updated_at = NOW()
+        $marker_sql
+        WHERE id = $id");
+    if (!$ok) {
+        return false;
+    }
+
+    mysqli_query($conn, "UPDATE pozadavky SET id_status = 10 WHERE id = $req_id");
+    $check = mysqli_query($conn, "SELECT id FROM technologicke_testy WHERE id_nabidka = $id");
+    if ($check && mysqli_num_rows($check) == 0) {
+        mysqli_query($conn, "INSERT INTO technologicke_testy (id_nabidka) VALUES ($id)");
+    }
+
+    if (!$already || !$already_lab) {
+        if ($early) {
+            $d_fmt = date('j.n.Y', strtotime($today));
+            zapis_do_historie(
+                $conn,
+                $req_id,
+                $id,
+                'status',
+                "Mimo postup: vzorek dorazil předčasně ($d_fmt) → 3. sloupec (lab)",
+                (string)$st,
+                '10'
+            );
+        } else {
+            zapis_do_historie($conn, $req_id, $id, 'status', 'Vzorek fyzicky dorazil → DORAZILO (lab)', (string)$st, '10');
+        }
+    }
+
+    return ['advanced' => true, 'status' => 10, 'early' => $early];
+}
+
+/**
+ * Po nahrání TDS ve stavu 3 automaticky předá kvalitě (12).
+ * @return bool true pokud došlo k posunu
+ */
+function nabidka_auto_predani_kvalite_po_tds($conn, $id_nabidka) {
+    $id = (int)$id_nabidka;
+    if ($id <= 0) {
+        return false;
+    }
+    $res = mysqli_query($conn, "SELECT id, id_pozadavek, id_status, seznam_souboru, pozadovane_mnozstvi
+        FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
+    $row = $res ? mysqli_fetch_assoc($res) : null;
+    if (!$row || (int)$row['id_status'] !== 3) {
+        return false;
+    }
+    [$has_spec] = nabidka_parse_file_flags($row['seznam_souboru'] ?? '');
+    if (!$has_spec) {
+        return false;
+    }
+    if (!nabidkaMaCenuSchvalenouVyvojem($row['pozadovane_mnozstvi'] ?? '')) {
+        return false;
+    }
+
+    $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET id_status = 12, updated_at = NOW() WHERE id = $id AND id_status = 3");
+    if (!$ok || mysqli_affected_rows($conn) < 1) {
+        return false;
+    }
+    $req_id = (int)$row['id_pozadavek'];
+    mysqli_query($conn, "UPDATE pozadavky SET id_status = 3 WHERE id = $req_id");
+    zapis_do_historie($conn, $req_id, $id, 'status', 'TDS nahráno → automaticky předáno kvalitě', '3', '12');
+
+    if (!function_exists('sendTelegram')) {
+        include_once(__DIR__ . '/telegram.php');
+    }
+    if (function_exists('sendTelegram')) {
+        $info_q = mysqli_query($conn, "SELECT s.nazev AS sur_nazev, d.nazev AS dod_nazev
+            FROM pozadavky_nabidky pn
+            JOIN pozadavky p ON pn.id_pozadavek = p.id
+            JOIN suroviny s ON p.id_surovina = s.id
+            LEFT JOIN dodavatele d ON pn.id_dodavatel = d.id
+            WHERE pn.id = $id");
+        if ($info_q && $info_r = mysqli_fetch_assoc($info_q)) {
+            $sur = htmlspecialchars($info_r['sur_nazev']);
+            $dod = htmlspecialchars($info_r['dod_nazev'] ?: 'Neznámý dodavatel');
+            $kdo = htmlspecialchars($_SESSION['username'] ?? 'systém');
+            $is_dev = (!empty($_SERVER['REQUEST_URI']) && strpos($_SERVER['REQUEST_URI'], 'dev-vzorky') !== false);
+            $base_url = $is_dev ? 'https://docs.lifefood.eu/dev-vzorky' : 'https://docs.lifefood.eu/vzorky';
+            $link = "\n\n👉 <a href='" . $base_url . "/index.php?Pozadavek=1&req_id=" . $req_id . "'>Otevřít detail</a>";
+            $msg = "🔍 <b>KVALITA: Čeká se na kontrolu dokumentů</b>\n<b>Surovina:</b> $sur\n<b>Dodavatel:</b> $dod\n<b>Posunul/a:</b> $kdo (auto po TDS)";
+            sendTelegram($msg . $link, 'kvalita');
+        }
+    }
+    return true;
 }
 
 function nabidka_workflow_step_done($step_id, $st, $rank, $has_spec, $has_lab, $cena, $cena_ok_qty, $has_vzorek_dorazil = false) {

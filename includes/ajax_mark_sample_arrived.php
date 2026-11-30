@@ -1,7 +1,8 @@
 <?php
 /**
- * Označení fyzického dorazení vzorku — nezávislé na workflow statusu.
- * Vývoj (nebo admin). Datum vzorek_dorazil; status → 10 jen ze stavů Objednáno (11) / Nutri OK (8).
+ * Označení fyzického dorazení vzorku.
+ * Vývoj (nebo admin). Vždy → stav 10 (3. sloupec).
+ * Před OBJEDNÁNO = mimo postup (marker + výrazný banner).
  */
 session_start();
 if (empty($_SESSION['username'])) {

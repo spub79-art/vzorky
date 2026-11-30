@@ -117,6 +117,45 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 .offer-title-row { display: flex; justify-content: space-between; align-items: flex-start; }
 .offer-title-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .offer-title { font-size: 11px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+
+/* Co má aktuální oddělení řešit — silnější než samotná tlačítka */
+.offer-row.needs-my-action {
+	border-left-width: 5px !important;
+	background-color: #fffaf0 !important;
+}
+.offer-row.needs-my-action .offer-title-needs-action {
+	background: #ffe082;
+	color: #5a3e00;
+	padding: 1px 5px;
+	border-radius: 3px;
+	max-width: 140px;
+}
+/* Mimo klasický postup (např. předčasné Dorazilo ve 3. sloupci) */
+.offer-row.offer-has-out-of-flow {
+	border-color: #c0392b !important;
+	border-left: 5px solid #c0392b !important;
+	box-shadow: 0 0 0 2px rgba(192, 57, 43, 0.18), 0 2px 8px rgba(192, 57, 43, 0.2);
+	background: #fff5f5 !important;
+}
+.offer-out-of-flow {
+	margin: 6px 0 4px;
+	padding: 6px 8px;
+	border-radius: 4px;
+	background: #c0392b;
+	color: #fff;
+	font-size: 11px;
+	line-height: 1.35;
+}
+.offer-out-of-flow-title {
+	font-weight: 700;
+	letter-spacing: 0.01em;
+}
+.offer-out-of-flow-hint {
+	margin-top: 3px;
+	font-size: 10px;
+	opacity: 0.95;
+	font-weight: normal;
+}
 .offer-price-box { text-align: right; flex-shrink: 0; line-height: 1; }
 .offer-price { font-size: 11px; font-weight: bold; color: #444; }
 .offer-moq { font-size: 9px; color: #777; margin-top: 2px; }

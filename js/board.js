@@ -897,7 +897,11 @@ $(document).ready(function() {
         e.preventDefault();
         var btn = $(this);
         var id = btn.data('id');
-        sysConfirm('Označit, že fyzický vzorek dorazil? (nezávislé na stavu nabídky)', function() {
+        var early = btn.hasClass('btn-link') || btn.data('early') == 1;
+        var ask = early
+            ? 'Označit <b>předčasné</b> dorazení?<br><small class="text-muted">Nabídka skočí do 3. sloupce (lab) a bude výrazně označená jako <b>mimo postup</b> — schválení/objednávka mají doběhnout.</small>'
+            : 'Označit, že fyzický vzorek dorazil?';
+        sysConfirm(ask, function() {
             btn.prop('disabled', true).html('<i class="glyphicon glyphicon-refresh spinning"></i>');
             $.post('includes/ajax_mark_sample_arrived.php', { id: id }, function(r) {
                 var msg = (typeof r === 'string') ? r.trim() : '';
@@ -909,7 +913,7 @@ $(document).ready(function() {
                 if (typeof sysAlert === 'function') sysAlert('Chyba spojení.', 'danger');
                 safeReload();
             });
-        }, 'Ano, dorazil', 'btn-primary');
+        }, early ? 'Ano, dorazilo předčasně' : 'Ano, dorazil', early ? 'btn-warning' : 'btn-primary');
     });
 
     $(document).on('click', '.btn-krabice-add', function(e) {
@@ -1075,13 +1079,16 @@ $(document).ready(function() {
     });
 
     $(document).on('click', '.btn-quality-approve', function() {
-        var b = $(this); $('#mQualId').val(b.data('id')); $('#mQualStatus').val(b.data('status')); $('#mQualSarze').val(b.data('sarze') || ''); $('#mQualityModal').modal('show');
+        var b = $(this); $('#mQualId').val(b.data('id')); $('#mQualStatus').val(b.data('status')); $('#mQualityModal').modal('show');
     });
 
     $('#mQualSave').on('click', function() {
-        var sarze = $('#mQualSarze').val().trim(); if(!sarze) { sysAlert("Vyplňte prosím číslo šarže z COA dokumentu.", "warning"); $('#mQualSarze').focus(); return; }
         var btn = $(this); btn.prop('disabled', true).text('Ukládám...');
-        $.post('includes/update_status_nabidka.php', { id: $('#mQualId').val(), status: $('#mQualStatus').val(), sarze: sarze, poznamka: 'Systémová akce: KVALITA OK (Šarže: ' + sarze + ')' }, function() {
+        $.post('includes/update_status_nabidka.php', {
+            id: $('#mQualId').val(),
+            status: $('#mQualStatus').val(),
+            poznamka: 'Systémová akce: KVALITA OK (TDS schváleno)'
+        }, function() {
             $('#mQualityModal').modal('hide'); btn.prop('disabled', false).text('Potvrdit schválení'); safeReload();
         });
     });
@@ -1192,7 +1199,16 @@ $(document).ready(function() {
 
     $('#btnDoUpload').on('click', function() { executeUpload(); });
     $('#mWFSave').on('click', function() {
-        var btn = $(this); var sarzeVal = $('#mWFSarze').val(); btn.prop('disabled', true).text('Ukládám...');
+        var btn = $(this); var sarzeVal = ($('#mWFSarze').val() || '').trim();
+        var uploadingCoa = $('#mWFFileLab')[0] && $('#mWFFileLab')[0].files.length > 0;
+        var needsSarze = cur.hasLab || uploadingCoa;
+        if (needsSarze && !sarzeVal) {
+            sysAlert('U COA je povinné číslo šarže (LOT).', 'warning');
+            $('#mWFSarzeBox').show();
+            $('#mWFSarze').focus();
+            return;
+        }
+        btn.prop('disabled', true).text('Ukládám...');
         executeUpload(function() {
             var payload = { id: cur.id, status: cur.st, poznamka: $('#mWFNote').val(), qty: $('#mWFQty').val(), sarze: sarzeVal };
             var lhuta = readWFLhutaDays();

@@ -581,15 +581,13 @@ if ($need_fetch) {
         <div class="modal-content modal-modern">
             <div class="modal-header modal-header-modern header-success">
                 <button type="button" class="close" data-dismiss="modal">&times;</button>
-                <h4 class="modal-title"><i class="glyphicon glyphicon-ok"></i> Schválit COA</h4>
+                <h4 class="modal-title"><i class="glyphicon glyphicon-ok"></i> Schválit TDS</h4>
             </div>
             <div class="modal-body modal-body-modern">
                 <input type="hidden" id="mQualId">
                 <input type="hidden" id="mQualStatus">
-                <div class="form-group">
-                    <label>Zadejte číslo Šarže (LOT) z dokumentu:</label>
-                    <input type="text" class="form-control" id="mQualSarze" placeholder="Např. LOT123456">
-                </div>
+                <p style="margin:0;font-size:13px;">Potvrdit, že TDS je v pořádku z hlediska kvality?</p>
+                <p class="text-muted" style="margin:8px 0 0;font-size:11px;">Šarži (LOT) doplníte až u COA ve Správě — u TDS ještě nemá smysl.</p>
             </div>
             <div class="modal-footer modal-footer-modern">
                 <button type="button" class="btn btn-default" data-dismiss="modal">Zrušit</button>

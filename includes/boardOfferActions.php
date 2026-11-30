@@ -149,13 +149,9 @@ function renderOfferActionButtons(array $p, array $ctx) {
         </button>
     <?php endif; endif; ?>
 
-    <?php if ($p_status_id == 3 && $can_nakup && $has_spec): ?>
-        <button class="<?= $btn ?> btn-primary btn-wf-direct" data-id="<?= $p_id ?>" data-status="12">PŘEDAT KVALITĚ</button>
-    <?php endif; ?>
-
     <?php if ($p_status_id == STATUS_NABIDKA_BEZ_CENY && $has_spec): ?>
         <div class="text-muted" style="font-size:9px; margin:2px 0; line-height:1.3;">
-            TDS nahráno — Nákup doplní cenu, vývoj schválí <strong>CENA OK</strong>, pak lze předat kvalitě.
+            TDS nahráno — Nákup doplní cenu, vývoj schválí <strong>CENA OK</strong>, pak jde automaticky kvalitě.
         </div>
     <?php endif; ?>
 
@@ -199,15 +195,22 @@ function renderOfferActionButtons(array $p, array $ctx) {
     <?php endif; ?>
 
     <?php
-    $can_mark_dorazil = ($is_vyvoj || $is_adm)
+    $can_mark_dorazil_base = ($is_vyvoj || $is_adm)
         && !$is_rejected && !$is_frozen && $p_status_id !== 6
         && !nabidkaMaVzorekDorazeny($p);
-    if ($can_mark_dorazil): ?>
+    // Standardní CTA jen po OBJEDNÁNO; dřív jen diskrétní výjimka (mimo postup).
+    if ($can_mark_dorazil_base && $p_status_id === 11): ?>
         <button class="<?= $btn ?> btn-primary btn-mark-sample-arrived" data-id="<?= $p_id ?>"
-            title="Fyzické dorazení vzorku — nezávislé na stavu nabídky">
+            title="Fyzické dorazení vzorku po objednání">
             <i class="glyphicon glyphicon-inbox"></i> VZOREK DORAZIL
         </button>
-    <?php elseif (nabidkaMaVzorekDorazeny($p) && !$is_rejected): ?>
+    <?php elseif ($can_mark_dorazil_base && !in_array($p_status_id, [10, 4], true)): ?>
+        <button class="btn btn-xs btn-link btn-mark-sample-arrived" data-id="<?= $p_id ?>" data-early="1"
+            style="padding:2px 4px;font-size:10px;color:#a94442;"
+            title="Výjimka: skočí do 3. sloupce a označí se jako mimo postup">
+            <i class="glyphicon glyphicon-exclamation-sign"></i> Dorazilo předčasně
+        </button>
+    <?php elseif (nabidkaMaVzorekDorazeny($p) && !$is_rejected && in_array($p_status_id, [10, 4, 6, 11], true)): ?>
         <span class="label label-success" style="display:inline-block;margin:2px 0;font-size:10px;padding:4px 8px;"
             title="Fyzicky dorazilo <?= htmlspecialchars(date('j.n.Y', strtotime($p['vzorek_dorazil']))) ?>">
             <i class="glyphicon glyphicon-ok"></i> Vzorek dorazil <?= date('j.n.', strtotime($p['vzorek_dorazil'])) ?>

@@ -31,7 +31,7 @@ function digest_offer_workflow($st, $has_spec, $has_lab) {
             $actor = 'vyvoj';
             $actor_label = 'Vývoj';
             $dept_actions['vyvoj'] = 'Schválit cenu a množství (CENA OK)';
-            $dept_next['nakup'] = 'Nahrát TDS a předat kvalitě';
+            $dept_next['nakup'] = 'Nahrát TDS (pak auto kvalitě)';
             $kontext_short = 'čeká Vývoj · CENA OK';
             break;
         case 3:
@@ -39,11 +39,16 @@ function digest_offer_workflow($st, $has_spec, $has_lab) {
             $actor_label = 'Nákup';
             if (!$has_spec) {
                 $dept_actions['nakup'] = 'Nahrát TDS';
+                $kontext_short = 'čeká Nákup · TDS';
             } else {
-                $dept_actions['nakup'] = 'Předat kvalitě';
+                // TDS už je — mělo by auto-přejít na 12; fallback text
+                $dept_actions['nakup'] = 'TDS nahráno — čeká kvalita';
+                $actor = 'kvalita';
+                $actor_label = 'Kvalita';
+                $dept_actions['kvalita'] = 'Schválit TDS (KVALITA OK)';
+                $kontext_short = 'čeká Kvalita · TDS';
             }
             $dept_next['kvalita'] = 'Schválit TDS';
-            $kontext_short = 'čeká Nákup · TDS / předání';
             break;
         case $bc:
             $actor = 'nakup';

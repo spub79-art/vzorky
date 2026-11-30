@@ -122,12 +122,16 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
     ]);
 
     ?>
-    <div class="offer-row <?= $is_rejected ? 'offer-rejected' : '' ?> <?= $is_frozen ? 'offer-frozen' : '' ?> <?= ($needs_action && !$is_rejected && !$is_frozen) ? 'needs-my-action' : '' ?>" style="background-color: <?= $bg_color_offer ?>; border: 1px solid <?= $border_color_grey ?>; border-left: 4px solid <?= $border_color_left ?>; <?= $box_shadow ?>">
+    <?php
+    $oof_preview = function_exists('nabidka_out_of_flow') ? nabidka_out_of_flow($p) : null;
+    $oof_class = $oof_preview ? ' offer-has-out-of-flow' : '';
+    ?>
+    <div class="offer-row <?= $is_rejected ? 'offer-rejected' : '' ?> <?= $is_frozen ? 'offer-frozen' : '' ?> <?= ($needs_action && !$is_rejected && !$is_frozen) ? 'needs-my-action' : '' ?><?= $oof_class ?>" style="background-color: <?= $bg_color_offer ?>; border: 1px solid <?= $border_color_grey ?>; border-left: 4px solid <?= $border_color_left ?>; <?= $box_shadow ?>">
         <div class="offer-content">
 
             <div class="offer-title-row">
                 <div class="offer-title-group">
-                    <span class="offer-title" title="<?= htmlspecialchars($dodavatel_nazev) ?>">
+                    <span class="offer-title<?= ($needs_action && !$is_rejected && !$is_frozen) ? ' offer-title-needs-action' : '' ?>" title="<?= htmlspecialchars($dodavatel_nazev) ?>">
                         <span class="text-muted" style="font-size: 1em; margin-right: 4px;">#<?= $p_id ?></span>
                         <?= htmlspecialchars($dodavatel_nazev) ?>
                     </span>
@@ -205,7 +209,7 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                     case 7: echo '<b class="text-danger">ZAMÍTNUTO (KO)</b>'; break;
                     case STATUS_NABIDKA_ODLOZENO: echo '<b class="text-muted"><i class="glyphicon glyphicon-pause"></i> ODLOŽENO K LEDU</b>'; break;
                     case 9: echo '<b class="text-warning">NÁKUP: DOPLNIT DOKUMENTACI</b>'; break;
-                    case 3: echo '<span class="text-info">Nákup: Čeká se na nahrání TDS a předání kvalitě</span>'; break;
+                    case 3: echo '<span class="text-info">Nákup: nahrát TDS (pak automaticky kvalitě)</span>'; break;
                     case STATUS_NABIDKA_BEZ_CENY: echo '<span style="color:#8e44ad;"><i class="glyphicon glyphicon-file"></i> Dokumentace bez ceny — nahrát TDS</span>'; break;
                     case 12: echo '<span class="text-primary"><i class="glyphicon glyphicon-search"></i> Kvalita: Kontrola TDS</span>'; break;
                     case 13: echo '<span class="text-primary"><i class="glyphicon glyphicon-apple"></i> Vývoj: Kontrola nutričních hodnot</span>'; break;
@@ -222,13 +226,21 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                 ?>
             </div>
 
-            <?php if (nabidkaMaVzorekDorazeny($p) && !in_array($p_status_id, [10, 4, 6], true)): ?>
+            <?php if ($oof_preview): ?>
+                <div class="offer-out-of-flow" title="<?= htmlspecialchars($oof_preview['hint']) ?>">
+                    <div class="offer-out-of-flow-title">
+                        <i class="glyphicon glyphicon-warning-sign"></i>
+                        <?= htmlspecialchars($oof_preview['title']) ?>
+                    </div>
+                    <div class="offer-out-of-flow-hint"><?= htmlspecialchars($oof_preview['hint']) ?></div>
+                </div>
+            <?php elseif (nabidkaMaVzorekDorazeny($p) && in_array($p_status_id, [10, 4], true)): ?>
                 <div style="font-size:11px;color:#27ae60;margin:4px 0;">
                     <i class="glyphicon glyphicon-inbox"></i> Vzorek fyzicky dorazil <?= date('j.n.Y', strtotime($p['vzorek_dorazil'])) ?>
                 </div>
             <?php endif; ?>
 
-            <?php if (!$has_lab && in_array($p_status_id, [8, 11, 10, 4])): ?>
+            <?php if (!$has_lab && in_array($p_status_id, [8, 11, 10, 4]) && !($oof_preview && ($oof_preview['code'] ?? '') === 'lab_bez_coa')): ?>
                 <div class="offer-alert">
                     <i class="glyphicon glyphicon-alert"></i> CHYBÍ COA (Nutné k testu!)
                 </div>
