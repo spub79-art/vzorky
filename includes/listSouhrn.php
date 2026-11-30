@@ -72,7 +72,14 @@ foreach ($channels as $ch) {
                     $meta['title'],
                     $meta['subtitle'],
                     $d['sections'],
-                    $base_url
+                    $base_url,
+                    null,
+                    false,
+                    [],
+                    [
+                        'channel' => $d['channel'],
+                        'tldr' => $d['tldr'] ?? [],
+                    ]
                 ) ?>
             <?php endif; ?>
         </div>

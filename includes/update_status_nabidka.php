@@ -149,6 +149,39 @@ if ($id > 0) {
         die('Chyba DB při ukládání nabídky: ' . mysqli_error($conn));
     }
 
+    // KVALITA OK / s výhradami — text + checklist body označená jako výhrada
+    if ((int)$status === 13 && array_key_exists('kvalita_vyhrady_text', $_POST)) {
+        include_once(__DIR__ . '/kvalita_fronta_helpers.php');
+        $vyhrady_raw = trim((string)$_POST['kvalita_vyhrady_text']);
+        if (function_exists('kvalita_has_vyhrady_column') && kvalita_has_vyhrady_column($conn)) {
+            if ($vyhrady_raw === '') {
+                mysqli_query($conn, "UPDATE pozadavky_nabidky SET kvalita_vyhrady_text = NULL WHERE id = $id");
+            } else {
+                $vyhrady_esc = mysqli_real_escape_string($conn, mb_substr($vyhrady_raw, 0, 2000));
+                mysqli_query($conn, "UPDATE pozadavky_nabidky SET kvalita_vyhrady_text = '$vyhrady_esc' WHERE id = $id");
+            }
+        }
+        if ($vyhrady_raw !== '' && function_exists('kvalita_has_checklist_column') && kvalita_has_checklist_column($conn)) {
+            $items = json_decode((string)($_POST['kvalita_vyhrady_json'] ?? ''), true);
+            if (is_array($items) && !empty($items)) {
+                $r_cl = mysqli_query($conn, "SELECT kvalita_checklist FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
+                $row_cl = $r_cl ? mysqli_fetch_assoc($r_cl) : null;
+                $state = function_exists('kvalita_parse_checklist')
+                    ? kvalita_parse_checklist($row_cl['kvalita_checklist'] ?? '')
+                    : [];
+                foreach ($items as $it) {
+                    $sid = preg_replace('/[^a-z0-9_]/', '', (string)($it['id'] ?? ''));
+                    if ($sid === '' || $sid === 'obecne') {
+                        continue;
+                    }
+                    $state[$sid] = 'vyhrada';
+                }
+                $json = mysqli_real_escape_string($conn, json_encode($state, JSON_UNESCAPED_UNICODE));
+                mysqli_query($conn, "UPDATE pozadavky_nabidky SET kvalita_checklist = '$json' WHERE id = $id");
+            }
+        }
+    }
+
     // Dodací lhůta (šnek) — může nastavit Nákup i při správě dokumentů
     include_once(__DIR__ . '/permissions.php');
     if (array_key_exists('dodaci_lhuta_dny', $_POST)

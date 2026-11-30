@@ -165,6 +165,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
 
     <?php if ($p_status_id == 12 && ($is_quality || $is_adm) && $has_spec): ?>
         <button class="<?= $btn ?> btn-success btn-quality-approve" data-id="<?= $p_id ?>" data-status="13" data-sarze="<?= htmlspecialchars($p_sarze) ?>">KVALITA OK</button>
+        <button class="<?= $btn ?> btn-warning btn-quality-vyhrady-board" data-id="<?= $p_id ?>" data-status="13">S výhradami</button>
         <div style="display:flex; gap:2px; flex-wrap:wrap;"><button class="btn btn-xs btn-warning btn-prompt-reason" data-id="<?= $p_id ?>" data-status="9" style="flex:1;">DOPLNIT</button><button class="btn btn-xs btn-danger btn-prompt-reason" data-id="<?= $p_id ?>" data-status="7" style="flex:1;">KO</button></div>
         <?php if (empty($p['wf_delegace_komu']) || !function_exists('wf_delegace_is_active') || !wf_delegace_is_active($p)): ?>
         <button class="<?= $btn ?> btn-warning btn-wf-delegace" data-id="<?= $p_id ?>" data-komu="nakup" style="margin-top:2px;">

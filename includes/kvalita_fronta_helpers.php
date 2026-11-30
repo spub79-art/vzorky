@@ -135,29 +135,89 @@ function kvalita_parse_checklist($raw) {
     return is_array($j) ? $j : [];
 }
 
+/** Stav kroku: '' | 'ok' | 'vyhrada' (true/1 = ok). */
+function kvalita_step_mode($val) {
+    if ($val === null || $val === '' || $val === false || $val === 0 || $val === '0') {
+        return '';
+    }
+    if ($val === 'vyhrada') {
+        return 'vyhrada';
+    }
+    return 'ok';
+}
+
 function kvalita_checklist_progress(array $steps, array $state) {
     $total = 0;
     $done = 0;
+    $pending = [];
+
     foreach ($steps as $s) {
         $total++;
-        if (!empty($state[$s['id']])) {
+        $mode = kvalita_step_mode($state[$s['id']] ?? null);
+        // ok = hotovo; pending i stará „vyhrada“ = nezaškrtnuté (výhrada při schválení)
+        if ($mode === 'ok') {
             $done++;
+        } else {
+            $pending[] = $s;
         }
     }
+
+    $all_clean = ($total > 0 && count($pending) === 0);
     $pct = $total > 0 ? (int)round(100 * $done / $total) : 0;
-    $all_required = true;
-    foreach ($steps as $s) {
-        if (!empty($s['required']) && empty($state[$s['id']])) {
-            $all_required = false;
-            break;
-        }
-    }
     return [
         'done' => $done,
         'total' => $total,
         'pct' => $pct,
-        'all_required' => $all_required,
+        'all_required' => $all_clean, // zpětná kompatibilita (COA gate)
+        'all_clean' => $all_clean,
+        'has_vyhrady' => count($pending) > 0,
+        'pending' => $pending,
+        'vyhrady' => $pending,
     ];
+}
+
+/** Sloupec textu výhrad po schválení TDS. */
+function kvalita_has_vyhrady_column($conn) {
+    static $has = null;
+    if ($has !== null) {
+        return $has;
+    }
+    $has = false;
+    $r = @mysqli_query($conn, "SHOW COLUMNS FROM pozadavky_nabidky LIKE 'kvalita_vyhrady_text'");
+    if ($r && mysqli_num_rows($r) > 0) {
+        $has = true;
+    }
+    return $has;
+}
+
+/** Sloupec textu výhrad po schválení COA. */
+function coa_has_vyhrady_column($conn) {
+    static $has = null;
+    if ($has !== null) {
+        return $has;
+    }
+    $has = false;
+    $r = @mysqli_query($conn, "SHOW COLUMNS FROM pozadavky_nabidky LIKE 'coa_vyhrady_text'");
+    if ($r && mysqli_num_rows($r) > 0) {
+        $has = true;
+    }
+    return $has;
+}
+
+/** Lidský souhrn výhrad z checklistu (+ volitelná poznámka). */
+function kvalita_format_vyhrady_text(array $steps, array $state, $note = '') {
+    $labels = [];
+    foreach ($steps as $s) {
+        if (kvalita_step_mode($state[$s['id']] ?? null) === 'vyhrada') {
+            $labels[] = $s['label'];
+        }
+    }
+    $text = implode('; ', $labels);
+    $note = trim((string)$note);
+    if ($note !== '') {
+        $text = $text !== '' ? ($text . ' — ' . $note) : $note;
+    }
+    return $text;
 }
 
 function kvalita_has_checklist_column($conn) {

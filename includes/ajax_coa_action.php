@@ -37,7 +37,7 @@ if (!coa_has_columns($conn)) {
 
 $id = (int)($_POST['id'] ?? 0);
 $action = strtolower(trim((string)($_POST['action'] ?? '')));
-if ($id <= 0 || !in_array($action, ['approve', 'doplnit'], true)) {
+if ($id <= 0 || !in_array($action, ['approve', 'approve_vyhrady', 'doplnit'], true)) {
     echo json_encode(['ok' => false, 'error' => 'Neplatná data.']);
     exit;
 }
@@ -61,27 +61,60 @@ $rid = (int)$off['id_pozadavek'];
 $sur = $off['surovina_nazev'] ?? '—';
 $dod = $off['dodavatel_nazev'] ?? '—';
 
-if ($action === 'approve') {
-    $steps = coa_checklist_steps([
-        'bio' => 0, 'vegan' => 0, 'bezlepek' => 0, 'kosher' => 0, 'halal' => 0,
-    ]);
-    // Progress dle uloženého checklistu — plný check na FE; backend jen flag
+if ($action === 'approve' || $action === 'approve_vyhrady') {
     $state = kvalita_parse_checklist($off['coa_checklist'] ?? '');
-    // Načíst certy požadavku pro korektní steps
     $qr = mysqli_query($conn, "SELECT bio, vegan, bezlepek, kosher, halal FROM pozadavky WHERE id = $rid LIMIT 1");
     $req = $qr ? mysqli_fetch_assoc($qr) : [];
     $steps = coa_checklist_steps($req ?: []);
     $prog = kvalita_checklist_progress($steps, $state);
-    if (!$prog['all_required']) {
+
+    $vyhrady_text = '';
+    if ($action === 'approve_vyhrady') {
+        $items = json_decode((string)($_POST['coa_vyhrady_json'] ?? ''), true);
+        if (!is_array($items) || empty($items)) {
+            echo json_encode(['ok' => false, 'error' => 'Chybí důvody výhrad.']);
+            exit;
+        }
+        $parts = [];
+        foreach ($items as $it) {
+            $sid = preg_replace('/[^a-z0-9_]/', '', (string)($it['id'] ?? ''));
+            $note = trim((string)($it['note'] ?? ''));
+            $label = trim((string)($it['label'] ?? $sid));
+            if ($note === '') {
+                echo json_encode(['ok' => false, 'error' => 'Ke každé výhradě doplňte důvod.']);
+                exit;
+            }
+            if ($sid !== '' && $sid !== 'obecne') {
+                $state[$sid] = 'vyhrada';
+            }
+            $parts[] = ($label !== '' ? $label : $sid) . ': ' . $note;
+        }
+        $vyhrady_text = implode('; ', $parts);
+        $json = mysqli_real_escape_string($conn, json_encode($state, JSON_UNESCAPED_UNICODE));
+        mysqli_query($conn, "UPDATE pozadavky_nabidky SET coa_checklist = '$json' WHERE id = $id");
+    } elseif (empty($prog['all_clean'])) {
         echo json_encode(['ok' => false, 'error' => 'Nejdřív odboukej všechny body checklistu COA.']);
         exit;
     }
 
-    mysqli_query($conn, "UPDATE pozadavky_nabidky SET coa_schvaleno = 1, updated_at = NOW() WHERE id = $id");
-    zapis_do_historie($conn, $rid, $id, 'status', 'Systémová akce: COA OK (šarže / rozbor schválen kvalitou)', '0', '1');
+    $set_extra = '';
+    if (function_exists('coa_has_vyhrady_column') && coa_has_vyhrady_column($conn)) {
+        if ($vyhrady_text !== '') {
+            $esc = mysqli_real_escape_string($conn, mb_substr($vyhrady_text, 0, 2000));
+            $set_extra = ", coa_vyhrady_text = '$esc'";
+        } else {
+            $set_extra = ', coa_vyhrady_text = NULL';
+        }
+    }
+
+    mysqli_query($conn, "UPDATE pozadavky_nabidky SET coa_schvaleno = 1, updated_at = NOW()$set_extra WHERE id = $id");
+    $hist = $vyhrady_text !== ''
+        ? ('Systémová akce: COA OK s výhradami: ' . $vyhrady_text)
+        : 'Systémová akce: COA OK (šarže / rozbor schválen kvalitou)';
+    zapis_do_historie($conn, $rid, $id, 'status', $hist, '0', '1');
     @file_put_contents(__DIR__ . '/last_change.txt', time());
     @file_put_contents('last_change.txt', time());
-    echo json_encode(['ok' => true, 'action' => 'approve']);
+    echo json_encode(['ok' => true, 'action' => $action]);
     exit;
 }
 

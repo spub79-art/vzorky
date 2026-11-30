@@ -239,9 +239,43 @@ function renderDigestTable($rows, $baseUrl, $forEmail = false) {
 }
 
 /**
- * Vnitřní obsah souhrnu (web i e-mail).
+ * Kompaktní soupis odkazů (kvalita — nahoře v souhrnu).
+ *
+ * @param array<int, array{id:int,title:string,detail?:string,kind?:string}> $items
  */
-function buildDigestBody($title, $subtitle, $sections, $baseUrl, $footer_note = null, $forEmail = false, array $delta_stats = []) {
+function renderDigestTldr(array $items, $baseUrl) {
+    $html = "<div class='digest-tldr' style='background:#fdecea;border:1px solid #f5c6cb;border-radius:6px;padding:12px 14px;margin-bottom:18px;'>";
+    $html .= "<div style='font-size:13px;font-weight:bold;color:#c0392b;margin-bottom:8px;'>Teď na vás</div>";
+    if (empty($items)) {
+        $html .= "<p style='margin:0;font-size:13px;color:#7f8c8d;'>Nic nečeká na kvalitu.</p>";
+        $html .= "</div>";
+        return $html;
+    }
+    $html .= "<ul style='margin:0;padding:0 0 0 18px;font-size:13px;line-height:1.45;'>";
+    foreach ($items as $it) {
+        $rid = (int)($it['id'] ?? 0);
+        $link = htmlspecialchars(digest_request_url($baseUrl, $rid));
+        $title = htmlspecialchars($it['title'] ?? ('#' . $rid));
+        $detail = trim((string)($it['detail'] ?? ''));
+        $kind = ($it['kind'] ?? '') === 'coa' ? 'COA' : 'TDS';
+        $html .= "<li style='margin:0 0 6px;'>";
+        $html .= "<a href='$link' style='color:#c0392b;font-weight:bold;text-decoration:underline;'>$title</a>";
+        $html .= " <span style='color:#999;font-size:11px;'>$kind</span>";
+        if ($detail !== '') {
+            $html .= "<br><span style='color:#555;font-size:12px;'>" . htmlspecialchars($detail) . "</span>";
+        }
+        $html .= "</li>";
+    }
+    $html .= "</ul></div>";
+    return $html;
+}
+
+/**
+ * Vnitřní obsah souhrnu (web i e-mail).
+ *
+ * @param array $opts channel, tldr
+ */
+function buildDigestBody($title, $subtitle, $sections, $baseUrl, $footer_note = null, $forEmail = false, array $delta_stats = [], array $opts = []) {
     $html = "<div class='digest-email-card' style='max-width:100%;background:#fff;border:1px solid #ddd;border-radius:6px;overflow:hidden;'>";
 
     $html .= "<div style='background:#2c3e50;color:#fff;padding:16px 20px;'>";
@@ -272,6 +306,11 @@ function buildDigestBody($title, $subtitle, $sections, $baseUrl, $footer_note = 
             $html .= ' · ' . (int)$delta_stats['same'] . ' beze změny';
         }
         $html .= "</div>";
+    }
+
+    $channel = $opts['channel'] ?? '';
+    if ($channel === 'kvalita') {
+        $html .= renderDigestTldr($opts['tldr'] ?? [], $baseUrl);
     }
 
     if ($band_counts['A'] + $band_counts['B'] + $band_counts['C'] > 0) {
@@ -324,11 +363,11 @@ function buildDigestBody($title, $subtitle, $sections, $baseUrl, $footer_note = 
 /**
  * Obalí sekce do kompletního HTML e-mailu.
  */
-function wrapDigestEmail($title, $subtitle, $sections, $baseUrl, array $delta_stats = []) {
+function wrapDigestEmail($title, $subtitle, $sections, $baseUrl, array $delta_stats = [], array $opts = []) {
     $footer = 'Denní souhrn · ' . date('j.n.Y H:i') . ' · neodpovídejte na tento e-mail';
     return "<html><body style='font-family:Arial,Helvetica,sans-serif;color:#333;line-height:1.5;margin:0;padding:0;background:#f0f0f0;'>"
         . "<div style='max-width:720px;margin:20px auto;'>"
-        . buildDigestBody($title, $subtitle, $sections, $baseUrl, $footer, true, $delta_stats)
+        . buildDigestBody($title, $subtitle, $sections, $baseUrl, $footer, true, $delta_stats, $opts)
         . "</div></body></html>";
 }
 

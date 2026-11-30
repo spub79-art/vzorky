@@ -149,6 +149,21 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                         <?= $tds_badge ?>
                         <?= $coa_badge ?>
                         <?= $other_badge ?>
+                        <?php
+                        $vyhrady_txt = trim((string)($p['kvalita_vyhrady_text'] ?? ''));
+                        if ($vyhrady_txt !== '' && !$is_rejected):
+                        ?>
+                            <span class="badge-modern badge-vyhrady" title="<?= htmlspecialchars($vyhrady_txt) ?>">
+                                <i class="glyphicon glyphicon-exclamation-sign"></i> TDS s výhradami
+                            </span>
+                        <?php endif;
+                        $coa_vyhrady_txt = trim((string)($p['coa_vyhrady_text'] ?? ''));
+                        if ($coa_vyhrady_txt !== '' && !$is_rejected):
+                        ?>
+                            <span class="badge-modern badge-vyhrady" title="<?= htmlspecialchars($coa_vyhrady_txt) ?>">
+                                <i class="glyphicon glyphicon-exclamation-sign"></i> COA s výhradami
+                            </span>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <div class="offer-price-box" style="text-align: right;">

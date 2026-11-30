@@ -758,13 +758,123 @@ function digest_build($conn, $channel) {
 
     $subject = digest_subject_line($sections, $meta['subject_role'] ?? $meta['label']);
 
+    $tldr = [];
+    if ($channel === 'kvalita') {
+        $tldr = digest_build_kvalita_tldr($sections, $conn);
+    }
+
     return [
         'channel' => $channel,
         'meta' => $meta,
         'sections' => $sections,
         'total' => $total,
         'subject' => $subject,
+        'tldr' => $tldr,
     ];
+}
+
+/**
+ * Kompaktní soupis „Teď na vás“ pro kvalitu: pás A + fronta COA.
+ *
+ * @return array<int, array{id:int,title:string,detail:string,kind:string}>
+ */
+function digest_build_kvalita_tldr(array $sections, $conn) {
+    $items = [];
+    $seen = [];
+
+    foreach ($sections as $sec) {
+        if (($sec['band'] ?? '') !== 'A' || !empty($sec['dimmed'])) {
+            continue;
+        }
+        foreach ($sec['rows'] as $r) {
+            $rid = (int)($r['id'] ?? 0);
+            if ($rid <= 0) {
+                continue;
+            }
+            $key = 'tds:' . $rid . ':' . (int)($r['digest_primary_nabidka'] ?? $r['id_nabidka'] ?? 0);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $title = trim((string)($r['surovina_nazev'] ?? '—'));
+            $dod = trim((string)($r['digest_primary_dod'] ?? ''));
+            $nid = (int)($r['digest_primary_nabidka'] ?? $r['id_nabidka'] ?? 0);
+            $detail = trim((string)($r['stav_text'] ?? 'Schválit TDS'));
+            if ($dod !== '') {
+                $detail = $dod . ($nid > 0 ? ' · #' . $nid : '') . ' · ' . $detail;
+            } elseif ($nid > 0) {
+                $detail = '#' . $nid . ' · ' . $detail;
+            }
+            $items[] = [
+                'id' => $rid,
+                'title' => $title,
+                'detail' => $detail,
+                'kind' => 'tds',
+            ];
+        }
+    }
+
+    foreach (digest_load_coa_tldr($conn) as $row) {
+        $rid = (int)$row['id'];
+        $nid = (int)($row['id_nabidka'] ?? 0);
+        $key = 'coa:' . $rid . ':' . $nid;
+        if (isset($seen[$key])) {
+            continue;
+        }
+        $seen[$key] = true;
+        $dod = trim((string)($row['dodavatel_nazev'] ?? ''));
+        $detail = 'COA OK';
+        if ($dod !== '') {
+            $detail = $dod . ($nid > 0 ? ' · #' . $nid : '') . ' · ' . $detail;
+        } elseif ($nid > 0) {
+            $detail = '#' . $nid . ' · ' . $detail;
+        }
+        $items[] = [
+            'id' => $rid,
+            'title' => trim((string)($row['surovina_nazev'] ?? '—')),
+            'detail' => $detail,
+            'kind' => 'coa',
+        ];
+    }
+
+    return $items;
+}
+
+/** Nabídky čekající na formální COA OK (mimo stav 12 — ten je v pásu A jako TDS). */
+function digest_load_coa_tldr($conn) {
+    if (!function_exists('coa_has_columns')) {
+        include_once(__DIR__ . '/kvalita_fronta_helpers.php');
+    }
+    if (!function_exists('coa_has_columns') || !coa_has_columns($conn)) {
+        return [];
+    }
+
+    $sql = "SELECT p.id, s.nazev AS surovina_nazev, pn.id AS id_nabidka,
+            d.nazev AS dodavatel_nazev, pn.seznam_souboru
+            FROM pozadavky p
+            INNER JOIN suroviny s ON p.id_surovina = s.id
+            INNER JOIN pozadavky_nabidky pn ON pn.id_pozadavek = p.id
+            LEFT JOIN dodavatele d ON pn.id_dodavatel = d.id
+            WHERE p.id_status NOT IN (5, 6, 7, 8)
+              AND pn.id_status NOT IN (5, 6, 7, 12, 15)
+              AND IFNULL(pn.coa_schvaleno, 0) = 0
+              AND pn.seznam_souboru LIKE '%~lab%'
+            " . (function_exists('krabice_sql_exclude_aktivni') ? krabice_sql_exclude_aktivni($conn) : '') . "
+            ORDER BY p.priorita DESC, p.datumPozadavek ASC, pn.id ASC
+            LIMIT 80";
+
+    $result = mysqli_query($conn, $sql);
+    $rows = [];
+    if (!$result) {
+        return $rows;
+    }
+    while ($row = mysqli_fetch_assoc($result)) {
+        if (!digest_offer_has_lab($row['seznam_souboru'] ?? '')) {
+            continue;
+        }
+        $rows[] = $row;
+    }
+    return $rows;
 }
 
 function digest_subject_line(array $sections, $role_label) {

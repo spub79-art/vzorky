@@ -77,17 +77,19 @@ function kvalita_render_chat_block($entity_id, $typ, $title, array $history, $is
     <?php
 }
 
-/** Vykreslí sadu kroků checklistu (TDS / COA). */
+/** Vykreslí sadu kroků checklistu — jen zaškrtnuto / ne (výhrada = nezaškrtnuté při schválení). */
 function kvalita_render_steps(array $steps, array $state, $oid, $kind) {
     foreach ($steps as $step):
         $sid = $step['id'];
-        $checked = !empty($state[$sid]);
+        $checked = kvalita_step_mode($state[$sid] ?? null) === 'ok';
         ?>
         <button type="button"
                 class="kf-step<?= $checked ? ' is-done' : ' is-pending' ?>"
                 data-step="<?= htmlspecialchars($sid) ?>"
                 data-offer-id="<?= (int)$oid ?>"
                 data-kind="<?= htmlspecialchars($kind) ?>"
+                data-mode="<?= $checked ? 'ok' : 'pending' ?>"
+                data-label="<?= htmlspecialchars($step['label']) ?>"
                 aria-pressed="<?= $checked ? 'true' : 'false' ?>">
             <span class="kf-step-check" aria-hidden="true">
                 <i class="glyphicon <?= $checked ? 'glyphicon-ok' : 'glyphicon-unchecked' ?>"></i>
@@ -230,23 +232,23 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
                 <div class="kf-wizard-layout<?= $dual_coa ? ' has-dual-check' : '' ?>">
                     <?php if ($kind === 'coa'): ?>
                         <div class="kf-wizard-primary kf-check-col" data-kind="coa">
-                            <p class="kf-wizard-intro">COA · odboukej · <b>OK</b> až po všech<?= $sarze !== '' ? ' · LOT <b>' . htmlspecialchars($sarze) . '</b>' : '' ?>.</p>
+                            <p class="kf-wizard-intro">Zaškrtni co sedí<?= $sarze !== '' ? ' · LOT <b>' . htmlspecialchars($sarze) . '</b>' : '' ?>. Co ne — nech prázdné a dej <b>S výhradami</b>.</p>
                             <div class="kf-steps"><?php kvalita_render_steps($it['steps'], $it['state'], $oid, 'coa'); ?></div>
                         </div>
                     <?php elseif ($dual_coa): ?>
                         <div class="kf-check-col kf-check-tds" data-kind="tds">
                             <div class="kf-check-col-head">TDS</div>
-                            <p class="kf-wizard-intro">Odboukej · <b>KVALITA OK</b> až po všech.</p>
+                            <p class="kf-wizard-intro">Zaškrtni co sedí. Co ne — nech prázdné a dej <b>S výhradami</b>.</p>
                             <div class="kf-steps"><?php kvalita_render_steps($it['steps'], $it['state'], $oid, 'tds'); ?></div>
                         </div>
                         <div class="kf-check-col kf-check-coa" data-kind="coa">
                             <div class="kf-check-col-head">COA<?= $sarze !== '' ? ' · LOT ' . htmlspecialchars($sarze) : '' ?></div>
-                            <p class="kf-wizard-intro">Odboukej · <b>COA OK</b> až po všech.</p>
+                            <p class="kf-wizard-intro">Zaškrtni co sedí. Co ne — <b>S výhradami</b>.</p>
                             <div class="kf-steps"><?php kvalita_render_steps($coa_steps, $coa_state, $oid, 'coa'); ?></div>
                         </div>
                     <?php else: ?>
                         <div class="kf-wizard-primary kf-check-col" data-kind="tds">
-                            <p class="kf-wizard-intro">Odboukej · <b>OK</b> až po všech.</p>
+                            <p class="kf-wizard-intro">Zaškrtni co sedí. Co ne — nech prázdné a dej <b>S výhradami</b>.</p>
                             <div class="kf-steps"><?php kvalita_render_steps($it['steps'], $it['state'], $oid, 'tds'); ?></div>
                         </div>
                     <?php endif; ?>
@@ -291,21 +293,29 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
                     <?php if ($kind === 'coa'): ?>
                         <button type="button" class="btn btn-warning btn-lg btn-coa-doplnit" data-id="<?= $oid ?>">DOPLNIT COA</button>
                         <button type="button" class="btn btn-danger btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="7">KO</button>
+                        <button type="button" class="btn btn-warning btn-lg btn-coa-vyhrady kf-btn-vyhrady" data-id="<?= $oid ?>" data-kind="coa"
+                                style="<?= !empty($prog['all_clean']) ? 'display:none;' : '' ?>">S výhradami</button>
                         <button type="button" class="btn btn-success btn-lg btn-coa-approve kf-btn-ok" data-id="<?= $oid ?>" data-kind="coa"
-                                <?= $prog['all_required'] ? '' : 'disabled' ?>>COA OK</button>
+                                style="<?= empty($prog['all_clean']) ? 'display:none;' : '' ?>">COA OK</button>
                     <?php elseif ($dual_coa): ?>
                         <button type="button" class="btn btn-warning btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="9">DOPLNIT TDS</button>
                         <button type="button" class="btn btn-warning btn-lg btn-coa-doplnit" data-id="<?= $oid ?>">DOPLNIT COA</button>
                         <button type="button" class="btn btn-danger btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="7">KO</button>
+                        <button type="button" class="btn btn-warning btn-lg btn-quality-vyhrady kf-btn-vyhrady" data-id="<?= $oid ?>" data-status="13" data-kind="tds"
+                                style="<?= !empty($prog['all_clean']) ? 'display:none;' : '' ?>">S výhradami</button>
                         <button type="button" class="btn btn-success btn-lg btn-quality-approve kf-btn-ok" data-id="<?= $oid ?>" data-status="13" data-kind="tds"
-                                <?= $prog['all_required'] ? '' : 'disabled' ?>>KVALITA OK</button>
+                                style="<?= empty($prog['all_clean']) ? 'display:none;' : '' ?>">KVALITA OK</button>
+                        <button type="button" class="btn btn-warning btn-lg btn-coa-vyhrady kf-btn-vyhrady" data-id="<?= $oid ?>" data-kind="coa"
+                                style="<?= !empty($coa_prog['all_clean']) ? 'display:none;' : '' ?>">COA s výhradami</button>
                         <button type="button" class="btn btn-success btn-lg btn-coa-approve kf-btn-ok" data-id="<?= $oid ?>" data-kind="coa"
-                                <?= $coa_prog['all_required'] ? '' : 'disabled' ?>>COA OK</button>
+                                style="<?= empty($coa_prog['all_clean']) ? 'display:none;' : '' ?>">COA OK</button>
                     <?php else: ?>
                         <button type="button" class="btn btn-warning btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="9">DOPLNIT</button>
                         <button type="button" class="btn btn-danger btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="7">KO</button>
+                        <button type="button" class="btn btn-warning btn-lg btn-quality-vyhrady kf-btn-vyhrady" data-id="<?= $oid ?>" data-status="13" data-kind="tds"
+                                style="<?= !empty($prog['all_clean']) ? 'display:none;' : '' ?>">S výhradami</button>
                         <button type="button" class="btn btn-success btn-lg btn-quality-approve kf-btn-ok" data-id="<?= $oid ?>" data-status="13" data-kind="tds"
-                                <?= $prog['all_required'] ? '' : 'disabled' ?>>KVALITA OK</button>
+                                style="<?= empty($prog['all_clean']) ? 'display:none;' : '' ?>">KVALITA OK</button>
                     <?php endif; ?>
                 </div>
             </div>

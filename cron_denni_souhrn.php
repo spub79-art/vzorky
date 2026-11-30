@@ -95,7 +95,11 @@ foreach ($email_channels as $ch) {
         $meta['subtitle'],
         $digest['sections'],
         $BASE_URL,
-        $delta_stats
+        $delta_stats,
+        [
+            'channel' => $ch,
+            'tldr' => $digest['tldr'] ?? [],
+        ]
     );
 
 

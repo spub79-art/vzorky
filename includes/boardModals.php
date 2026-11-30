@@ -577,17 +577,25 @@ if ($need_fetch) {
 </div>
 
 <div class="modal fade" id="mQualityModal" tabindex="-1" role="dialog">
-    <div class="modal-dialog modal-sm" role="document">
+    <div class="modal-dialog" role="document" id="mQualDialog">
         <div class="modal-content modal-modern">
-            <div class="modal-header modal-header-modern header-success">
+            <div class="modal-header modal-header-modern header-success" id="mQualHeader">
                 <button type="button" class="close" data-dismiss="modal">&times;</button>
                 <h4 class="modal-title"><i class="glyphicon glyphicon-ok"></i> Schválit TDS</h4>
             </div>
             <div class="modal-body modal-body-modern">
                 <input type="hidden" id="mQualId">
                 <input type="hidden" id="mQualStatus">
-                <p style="margin:0;font-size:13px;">Potvrdit, že TDS je v pořádku z hlediska kvality?</p>
-                <p class="text-muted" style="margin:8px 0 0;font-size:11px;">Šarži (LOT) doplníte až u COA ve Správě — u TDS ještě nemá smysl.</p>
+                <input type="hidden" id="mQualMode" value="ok">
+                <div id="mQualBodyOk">
+                    <p style="margin:0;font-size:13px;">Potvrdit, že TDS je v pořádku z hlediska kvality?</p>
+                    <p class="text-muted" style="margin:8px 0 0;font-size:11px;">Šarži (LOT) doplníte až u COA ve Správě — u TDS ještě nemá smysl.</p>
+                </div>
+                <div id="mQualBodyVyhrady" style="display:none;">
+                    <p style="margin:0 0 10px;font-size:13px;">Nezaškrtnuté body = výhrady. Ke každé napište krátký důvod:</p>
+                    <div id="mQualVyhradyList"></div>
+                    <p class="text-muted" style="margin:10px 0 0;font-size:11px;">Vývoj uvidí badge „s výhradami“ a tyto důvody.</p>
+                </div>
             </div>
             <div class="modal-footer modal-footer-modern">
                 <button type="button" class="btn btn-default" data-dismiss="modal">Zrušit</button>

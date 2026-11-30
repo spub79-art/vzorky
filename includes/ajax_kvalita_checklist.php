@@ -60,11 +60,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 }
 
 $step = preg_replace('/[^a-z0-9_]/', '', (string)($_POST['step'] ?? ''));
-$val = !empty($_POST['val']) ? 1 : 0;
+$raw_val = strtolower(trim((string)($_POST['val'] ?? '0')));
 if ($step === '') {
     echo json_encode(['ok' => false, 'error' => 'Chybí krok.']);
     exit;
 }
+
+// Checklist UI je binární; „vyhrada“ se nastaví až při schválení s výhradami.
+$mode = ($raw_val === '1' || $raw_val === 'ok' || $raw_val === 'true') ? 'ok' : '';
 
 $r = mysqli_query($conn, "SELECT id, `$col` AS cl FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
 $row = $r ? mysqli_fetch_assoc($r) : null;
@@ -74,7 +77,9 @@ if (!$row) {
 }
 
 $state = kvalita_parse_checklist($row['cl'] ?? '');
-if ($val) {
+if ($mode === 'vyhrada') {
+    $state[$step] = 'vyhrada';
+} elseif ($mode === 'ok') {
     $state[$step] = 1;
 } else {
     unset($state[$step]);

@@ -856,6 +856,7 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 .kf-check-coa .kf-check-col-head { color: #3d8b40; }
 .kf-actions-dual .btn-lg { flex: 1 1 40%; }
 .kf-actions-dual .kf-btn-ok { flex: 1 1 40%; }
+.kf-actions-dual .kf-btn-vyhrady { flex: 1 1 40%; }
 .of-panel .sr-only {
 	position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
 	overflow: hidden; clip: rect(0,0,0,0); border: 0;
@@ -2142,6 +2143,11 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 	border-color: #5cb85c;
 	box-shadow: none;
 }
+.kf-step.is-vyhrada {
+	background: #fff8e6;
+	border-color: #e67e22;
+	box-shadow: none;
+}
 .kf-step-check {
 	flex-shrink: 0;
 	width: 28px;
@@ -2159,6 +2165,19 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 	background: #5cb85c;
 	border-color: #5cb85c;
 	color: #fff;
+}
+.kf-step.is-vyhrada .kf-step-check {
+	background: #e67e22;
+	border-color: #e67e22;
+	color: #fff;
+}
+.kf-vyhrada-tag {
+	font-style: normal;
+	font-size: 10px;
+	font-weight: 700;
+	color: #c0392b;
+	text-transform: uppercase;
+	margin-left: 4px;
 }
 .kf-step-text { display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .kf-step-label { font-size: 12px; font-weight: 700; color: #222; line-height: 1.2; }
@@ -2179,8 +2198,17 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 	font-weight: 700;
 	padding: 6px 8px;
 }
-.kf-actions .kf-btn-ok { flex: 1 1 100%; }
+.kf-actions .kf-btn-ok { flex: 1 1 45%; }
 .kf-actions .kf-btn-ok[disabled] { opacity: 0.45; }
+.kf-actions .kf-btn-vyhrady { flex: 1 1 45%; }
+.kf-actions .kf-btn-vyhrady[disabled] { opacity: 0.45; }
+.badge-vyhrady {
+	background: #fcf8e3 !important;
+	color: #8a6d3b !important;
+	border: 1px solid #faebcc;
+	font-size: 11px;
+	font-weight: 700;
+}
 
 @media (max-width: 767px) {
 	#kvalita-shell { width: 100%; max-width: none; }
