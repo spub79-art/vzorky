@@ -538,6 +538,14 @@ function nabidka_out_of_flow(array $p) {
             'hint' => 'Bez COA (a šarže) nelze korektně uzavřít technologický test.',
         ];
     }
+    $coa_ok = array_key_exists('coa_schvaleno', $p) ? !empty($p['coa_schvaleno']) : true;
+    if ($has_lab && !$coa_ok && in_array($st, [10, 4, 11], true)) {
+        return [
+            'code' => 'coa_ceka_kvalitu',
+            'title' => 'COA čeká na schválení kvality',
+            'hint' => 'Dokument je nahraný — kvalita musí dát COA OK, než půjde vzorek do výroby.',
+        ];
+    }
 
     return null;
 }
@@ -669,7 +677,7 @@ function nabidka_auto_predani_kvalite_po_tds($conn, $id_nabidka) {
     return true;
 }
 
-function nabidka_workflow_step_done($step_id, $st, $rank, $has_spec, $has_lab, $cena, $cena_ok_qty, $has_vzorek_dorazil = false) {
+function nabidka_workflow_step_done($step_id, $st, $rank, $has_spec, $has_lab, $cena, $cena_ok_qty, $has_vzorek_dorazil = false, $coa_ok = false) {
     switch ($step_id) {
         case 'tds':     return $has_spec;
         case 'cena':    return $cena > 0;
@@ -677,7 +685,7 @@ function nabidka_workflow_step_done($step_id, $st, $rank, $has_spec, $has_lab, $
         case 'kvalita': return $rank >= 50;
         case 'nutri':   return $rank >= 60;
         case 'vzorek':  return $has_vzorek_dorazil || $rank >= 80;
-        case 'coa':     return $has_lab;
+        case 'coa':     return $has_lab && $coa_ok;
         case 'test':    return (int)$st === 6;
         default:        return false;
     }
@@ -743,10 +751,11 @@ function nabidka_workflow_for_offer(array $off) {
     }
 
     $has_vzorek = nabidkaMaVzorekDorazeny($off);
+    $coa_ok = array_key_exists('coa_schvaleno', $off) ? !empty($off['coa_schvaleno']) : $has_lab;
     $steps_out = [];
     $found_current = false;
     foreach (nabidka_workflow_step_defs() as $def) {
-        $done = nabidka_workflow_step_done($def['id'], $st, $rank, $has_spec, $has_lab, $cena, $cena_ok_qty, $has_vzorek);
+        $done = nabidka_workflow_step_done($def['id'], $st, $rank, $has_spec, $has_lab, $cena, $cena_ok_qty, $has_vzorek, $coa_ok);
         $state = 'pending';
 
         if ($mode === 'ko') {
@@ -762,8 +771,10 @@ function nabidka_workflow_for_offer(array $off) {
             $found_current = true;
         }
 
-        if ($def['id'] === 'coa' && !$has_lab && $rank >= 70 && $state === 'pending' && $mode === 'active') {
-            $state = 'warn';
+        if ($def['id'] === 'coa' && $mode === 'active' && $rank >= 70 && $state === 'pending') {
+            if (!$has_lab || !$coa_ok) {
+                $state = 'warn';
+            }
         }
 
         $steps_out[] = array_merge($def, ['state' => $state]);

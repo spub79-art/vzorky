@@ -1,132 +1,413 @@
 <?php
 /**
- * Fronta kvality — seznam + inline wizard (MVP).
+ * Fronta kvality — seznam + inline wizard.
  * Očekává: $pozadavky, $is_quality, $is_adm, $conn
  */
 include_once(__DIR__ . '/kvalita_fronta_helpers.php');
+include_once(__DIR__ . '/offer_files_ui.php');
+include_once(__DIR__ . '/permissions.php');
 
 $kf_items = kvalita_build_fronta($pozadavky);
+$kf_groups = kvalita_group_fronta($kf_items, $pozadavky);
 $kf_has_col = isset($conn) && kvalita_has_checklist_column($conn);
-$kf_default = ($is_quality && !$is_adm) ? 'fronta' : 'board';
-// Admin s rolí kvalita: default fronta taky (testovatelnost)
-if ($is_quality) {
+$kf_coa_has = isset($conn) && coa_has_columns($conn);
+$kf_coa_items = $kf_coa_has ? coa_build_fronta($pozadavky) : [];
+$kf_coa_groups = $kf_coa_has ? kvalita_group_fronta($kf_coa_items, $pozadavky) : [];
+$kf_default = 'board';
+if (!empty($is_quality)) {
     $kf_default = 'fronta';
+}
+$kf_can_reclass = function_exists('userCanReclassifyOfferFiles')
+    ? userCanReclassifyOfferFiles()
+    : (!empty($is_adm) || !empty($is_quality) || !empty($is_vyvoj));
+$kf_ctx = [
+    'history_req' => $history_req ?? [],
+    'history_off' => $history_off ?? [],
+    'is_adm' => !empty($is_adm),
+    'uid' => (int)($current_uid ?? ($_SESSION['uid'] ?? 0)),
+    'can_reclassify' => $kf_can_reclass,
+    'kind' => 'tds',
+];
+$kf_coa_ctx = $kf_ctx;
+$kf_coa_ctx['kind'] = 'coa';
+
+/**
+ * Chat blok ve frontě (požadavek / nabídka) — velké touch pole + historie.
+ */
+function kvalita_render_chat_block($entity_id, $typ, $title, array $history, $is_adm, $uid, $placeholder) {
+    $entity_id = (int)$entity_id;
+    $uid = (int)$uid;
+    $cnt = count($history);
+    ?>
+    <div class="kf-chat" data-type="<?= htmlspecialchars($typ) ?>" data-id="<?= $entity_id ?>">
+        <button type="button" class="kf-chat-head kf-chat-toggle">
+            <i class="glyphicon glyphicon-comment"></i> <?= htmlspecialchars($title) ?>
+            <span class="badge"><?= $cnt ?></span>
+            <i class="glyphicon glyphicon-chevron-down kf-chat-chevron pull-right"></i>
+        </button>
+        <div class="kf-chat-panel">
+            <div class="kf-chat-log">
+                <?php if ($cnt === 0): ?>
+                    <div class="kf-chat-empty text-muted">Zatím žádné zprávy.</div>
+                <?php else:
+                    foreach ($history as $h) {
+                        if (function_exists('renderHistoryRow')) {
+                            renderHistoryRow($h, $is_adm, $uid);
+                        }
+                    }
+                endif; ?>
+            </div>
+            <div class="kf-chat-compose chat-flex-container">
+                <button type="button" class="btn btn-link btn-inline-comment kf-chat-urg"
+                        data-id="<?= $entity_id ?>" data-type="<?= htmlspecialchars($typ) ?>" data-urgent="1"
+                        title="Odeslat jako URGENTNÍ">
+                    <i class="glyphicon glyphicon-flash"></i>
+                </button>
+                <input type="text" class="form-control inline-comment-text kf-chat-input"
+                       data-id="<?= $entity_id ?>" data-type="<?= htmlspecialchars($typ) ?>"
+                       placeholder="<?= htmlspecialchars($placeholder) ?>">
+                <button type="button" class="btn btn-primary btn-inline-comment kf-chat-send"
+                        data-id="<?= $entity_id ?>" data-type="<?= htmlspecialchars($typ) ?>" data-urgent="0"
+                        title="Odeslat">
+                    <i class="glyphicon glyphicon-send"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+    <?php
+}
+
+/** Vykreslí sadu kroků checklistu (TDS / COA). */
+function kvalita_render_steps(array $steps, array $state, $oid, $kind) {
+    foreach ($steps as $step):
+        $sid = $step['id'];
+        $checked = !empty($state[$sid]);
+        ?>
+        <button type="button"
+                class="kf-step<?= $checked ? ' is-done' : ' is-pending' ?>"
+                data-step="<?= htmlspecialchars($sid) ?>"
+                data-offer-id="<?= (int)$oid ?>"
+                data-kind="<?= htmlspecialchars($kind) ?>"
+                aria-pressed="<?= $checked ? 'true' : 'false' ?>">
+            <span class="kf-step-check" aria-hidden="true">
+                <i class="glyphicon <?= $checked ? 'glyphicon-ok' : 'glyphicon-unchecked' ?>"></i>
+            </span>
+            <span class="kf-step-text">
+                <span class="kf-step-label"><?= htmlspecialchars($step['label']) ?></span>
+                <span class="kf-step-hint"><?= htmlspecialchars($step['hint']) ?></span>
+            </span>
+        </button>
+    <?php
+    endforeach;
+}
+
+/**
+ * Jedna nabídka ve frontě (accordion + wizard).
+ * $ctx: history_req, history_off, is_adm, uid, kind
+ */
+function kvalita_render_offer_card(array $it, array $ctx = []) {
+    $off = $it['offer'];
+    $req = $it['req'];
+    $oid = (int)$off['id'];
+    $rid = (int)$req['id'];
+    $prog = $it['progress'];
+    $dod = htmlspecialchars($off['dodavatel_nazev'] ?? 'Neznámý');
+    $sur = htmlspecialchars($req['surovina_nazev'] ?? '—');
+    $pct = (int)$prog['pct'];
+    $color = $it['color'] ?? '#2980b9';
+    $sib_n = (int)($it['sibling_count'] ?? 1);
+    $sib_i = (int)($it['sibling_index'] ?? 0);
+    $multi = $sib_n > 1;
+    $actionable = !empty($it['actionable']);
+    $kind = ($ctx['kind'] ?? $it['kind'] ?? 'tds') === 'coa' ? 'coa' : 'tds';
+    $badges = kvalita_cert_badges_html($req);
+    $hist_req = $ctx['history_req'][$rid] ?? [];
+    $hist_off = $ctx['history_off'][$oid] ?? [];
+    $is_adm_ctx = !empty($ctx['is_adm']);
+    $uid_ctx = (int)($ctx['uid'] ?? 0);
+    $sarze = trim((string)($off['sarze'] ?? ''));
+
+    // Na TDS kartě: pokud je COA nahrané a neschválené → druhý sloupec otázek
+    $dual_coa = false;
+    $coa_steps = [];
+    $coa_state = [];
+    $coa_prog = ['done' => 0, 'total' => 0, 'pct' => 0, 'all_required' => false];
+    if ($kind === 'tds') {
+        [$__hs, $__hl] = function_exists('nabidka_parse_file_flags')
+            ? nabidka_parse_file_flags($off['seznam_souboru'] ?? '')
+            : [false, false];
+        $dual_coa = $__hl && array_key_exists('coa_schvaleno', $off) && empty($off['coa_schvaleno']);
+        if ($dual_coa) {
+            $coa_steps = coa_checklist_steps($req);
+            $coa_state = kvalita_parse_checklist($off['coa_checklist'] ?? '');
+            $coa_prog = kvalita_checklist_progress($coa_steps, $coa_state);
+        }
+    }
+
+    // Sourozenec ještě ne u kvality — jen vizuální placeholder
+    if (!$actionable): ?>
+        <div class="kf-row kf-row-waiting<?= $multi ? ' kf-row-sibling' : '' ?>"
+             data-offer-id="<?= $oid ?>"
+             data-req-id="<?= $rid ?>"
+             style="border-left: 5px solid <?= htmlspecialchars($color) ?>;">
+            <div class="kf-row-head kf-row-head-static">
+                <div class="kf-row-main">
+                    <div class="kf-row-title">
+                        <?php if ($multi): ?>
+                            <span class="kf-offer-chip" style="background:<?= htmlspecialchars($color) ?>;">
+                                Nabídka <?= $sib_i + 1 ?>/<?= $sib_n ?>
+                            </span>
+                        <?php endif; ?>
+                        <strong><?= $dod ?></strong>
+                        <span class="text-muted">#<?= $oid ?></span>
+                    </div>
+                    <div class="kf-row-meta">
+                        <span class="label label-default">ještě ne u kvality</span>
+                        <span class="text-muted"><?= htmlspecialchars($it['waiting_reason'] ?? '') ?></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <?php
+        return;
+    endif;
+    ?>
+    <div class="kf-row<?= !$multi ? ' is-open' : '' ?><?= !empty($it['prio']) ? ' is-urgent' : '' ?><?= $multi ? ' kf-row-sibling' : '' ?>"
+         data-offer-id="<?= $oid ?>"
+         data-req-id="<?= $rid ?>"
+         data-kind="<?= $kind ?>"
+         data-files="<?= htmlspecialchars($off['seznam_souboru'] ?? '') ?>"
+         style="border-left: 5px solid <?= htmlspecialchars($color) ?>;">
+        <button type="button" class="kf-row-head kf-toggle-row">
+            <div class="kf-row-main">
+                <div class="kf-row-title">
+                    <?php if (!empty($it['prio']) && !$multi): ?><span class="label label-danger">URG</span><?php endif; ?>
+                    <?php if ($kind === 'coa'): ?>
+                        <span class="label label-success">COA</span>
+                    <?php endif; ?>
+                    <?php if ($multi): ?>
+                        <span class="kf-offer-chip" style="background:<?= htmlspecialchars($color) ?>;">
+                            Nabídka <?= $sib_i + 1 ?>/<?= $sib_n ?>
+                        </span>
+                        <strong><?= $dod ?></strong>
+                        <span class="text-muted">#<?= $oid ?></span>
+                    <?php else: ?>
+                        <strong><?= $sur ?></strong>
+                        <span class="text-muted">· <?= $dod ?></span>
+                        <span class="text-muted">#<?= $oid ?></span>
+                    <?php endif; ?>
+                </div>
+                <div class="kf-row-meta">
+                    <?php if ($kind === 'coa'): ?>
+                        <span class="label label-info" title="Šarže">LOT: <?= $sarze !== '' ? htmlspecialchars($sarze) : '—' ?></span>
+                    <?php endif; ?>
+                    <?php if (!$multi && $badges !== ''): ?>
+                        <span class="kf-badges"><?= $badges ?></span>
+                    <?php endif; ?>
+                    <?php if (!empty($it['days'])): ?>
+                        <span class="text-muted">čeká <?= (int)$it['days'] ?> d</span>
+                    <?php else: ?>
+                        <span class="text-muted">dnes</span>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="kf-progress-wrap">
+                <?php if ($dual_coa): ?>
+                    <span class="kf-progress-label" title="TDS">TDS <?= (int)$prog['done'] ?>/<?= (int)$prog['total'] ?></span>
+                    <span class="kf-progress-label" title="COA">COA <?= (int)$coa_prog['done'] ?>/<?= (int)$coa_prog['total'] ?></span>
+                <?php else: ?>
+                    <div class="kf-progress">
+                        <div class="kf-progress-bar" style="width:<?= $pct ?>%;"></div>
+                    </div>
+                    <span class="kf-progress-label"><?= (int)$prog['done'] ?>/<?= (int)$prog['total'] ?></span>
+                <?php endif; ?>
+                <i class="glyphicon glyphicon-chevron-down kf-chevron"></i>
+            </div>
+        </button>
+
+        <div class="kf-row-body" style="<?= $multi ? 'display:none;' : 'display:flex;flex-direction:column;' ?>">
+            <div class="kf-wizard">
+                <div class="kf-wizard-layout<?= $dual_coa ? ' has-dual-check' : '' ?>">
+                    <?php if ($kind === 'coa'): ?>
+                        <div class="kf-wizard-primary kf-check-col" data-kind="coa">
+                            <p class="kf-wizard-intro">COA · odboukej · <b>OK</b> až po všech<?= $sarze !== '' ? ' · LOT <b>' . htmlspecialchars($sarze) . '</b>' : '' ?>.</p>
+                            <div class="kf-steps"><?php kvalita_render_steps($it['steps'], $it['state'], $oid, 'coa'); ?></div>
+                        </div>
+                    <?php elseif ($dual_coa): ?>
+                        <div class="kf-check-col kf-check-tds" data-kind="tds">
+                            <div class="kf-check-col-head">TDS</div>
+                            <p class="kf-wizard-intro">Odboukej · <b>KVALITA OK</b> až po všech.</p>
+                            <div class="kf-steps"><?php kvalita_render_steps($it['steps'], $it['state'], $oid, 'tds'); ?></div>
+                        </div>
+                        <div class="kf-check-col kf-check-coa" data-kind="coa">
+                            <div class="kf-check-col-head">COA<?= $sarze !== '' ? ' · LOT ' . htmlspecialchars($sarze) : '' ?></div>
+                            <p class="kf-wizard-intro">Odboukej · <b>COA OK</b> až po všech.</p>
+                            <div class="kf-steps"><?php kvalita_render_steps($coa_steps, $coa_state, $oid, 'coa'); ?></div>
+                        </div>
+                    <?php else: ?>
+                        <div class="kf-wizard-primary kf-check-col" data-kind="tds">
+                            <p class="kf-wizard-intro">Odboukej · <b>OK</b> až po všech.</p>
+                            <div class="kf-steps"><?php kvalita_render_steps($it['steps'], $it['state'], $oid, 'tds'); ?></div>
+                        </div>
+                    <?php endif; ?>
+
+                    <div class="kf-wizard-side">
+                        <div class="kf-chats">
+                            <?php
+                            kvalita_render_chat_block(
+                                $rid,
+                                'pozadavek',
+                                'Diskuze k požadavku',
+                                $hist_req,
+                                $is_adm_ctx,
+                                $uid_ctx,
+                                'Napsat k zadání…'
+                            );
+                            kvalita_render_chat_block(
+                                $oid,
+                                'nabidka',
+                                'Diskuze k nabídce',
+                                $hist_off,
+                                $is_adm_ctx,
+                                $uid_ctx,
+                                'Napsat k nabídce…'
+                            );
+                            ?>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="kf-files-wrap">
+                    <?php
+                    nabidka_render_files_tiles($off, [
+                        'context' => 'fronta',
+                        'can_reclassify' => !empty($ctx['can_reclassify']),
+                        'surovina_nazev' => $req['surovina_nazev'] ?? '',
+                        'show_missing' => true,
+                    ]);
+                    ?>
+                </div>
+                <div class="kf-actions<?= $dual_coa ? ' kf-actions-dual' : '' ?>">
+                    <?php if ($kind === 'coa'): ?>
+                        <button type="button" class="btn btn-warning btn-lg btn-coa-doplnit" data-id="<?= $oid ?>">DOPLNIT COA</button>
+                        <button type="button" class="btn btn-danger btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="7">KO</button>
+                        <button type="button" class="btn btn-success btn-lg btn-coa-approve kf-btn-ok" data-id="<?= $oid ?>" data-kind="coa"
+                                <?= $prog['all_required'] ? '' : 'disabled' ?>>COA OK</button>
+                    <?php elseif ($dual_coa): ?>
+                        <button type="button" class="btn btn-warning btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="9">DOPLNIT TDS</button>
+                        <button type="button" class="btn btn-warning btn-lg btn-coa-doplnit" data-id="<?= $oid ?>">DOPLNIT COA</button>
+                        <button type="button" class="btn btn-danger btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="7">KO</button>
+                        <button type="button" class="btn btn-success btn-lg btn-quality-approve kf-btn-ok" data-id="<?= $oid ?>" data-status="13" data-kind="tds"
+                                <?= $prog['all_required'] ? '' : 'disabled' ?>>KVALITA OK</button>
+                        <button type="button" class="btn btn-success btn-lg btn-coa-approve kf-btn-ok" data-id="<?= $oid ?>" data-kind="coa"
+                                <?= $coa_prog['all_required'] ? '' : 'disabled' ?>>COA OK</button>
+                    <?php else: ?>
+                        <button type="button" class="btn btn-warning btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="9">DOPLNIT</button>
+                        <button type="button" class="btn btn-danger btn-lg btn-prompt-reason" data-id="<?= $oid ?>" data-status="7">KO</button>
+                        <button type="button" class="btn btn-success btn-lg btn-quality-approve kf-btn-ok" data-id="<?= $oid ?>" data-status="13" data-kind="tds"
+                                <?= $prog['all_required'] ? '' : 'disabled' ?>>KVALITA OK</button>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php
 }
 ?>
 
+<?php
+/**
+ * Vykreslí seznam skupin fronty (TDS nebo COA).
+ */
+function kvalita_render_fronta_list(array $groups, array $ctx, $empty_msg) {
+    if (empty($groups)): ?>
+        <div class="alert alert-success" style="margin:10px 15px;">
+            <i class="glyphicon glyphicon-ok"></i> <?= htmlspecialchars($empty_msg) ?>
+        </div>
+    <?php else: ?>
+        <div class="kf-list">
+            <?php foreach ($groups as $grp):
+                $req = $grp['req'];
+                $n = count($grp['items']);
+                $sur = htmlspecialchars($req['surovina_nazev'] ?? '—');
+                $badges = kvalita_cert_badges_html($req);
+                if ($n > 1): ?>
+                    <div class="kf-group<?= !empty($grp['prio']) ? ' is-urgent' : '' ?>">
+                        <div class="kf-group-head">
+                            <?php if (!empty($grp['prio'])): ?><span class="label label-danger">URG</span><?php endif; ?>
+                            <strong class="kf-group-title"><?= $sur ?></strong>
+                            <span class="label label-default"><?= $n ?> nabídky</span>
+                            <?php if ($badges !== ''): ?>
+                                <span class="kf-badges"><?= $badges ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="kf-offer-cols kf-bubbles" data-cols="<?= $n ?>">
+                            <?php foreach ($grp['items'] as $idx => $it) {
+                                $dod_raw = $it['offer']['dodavatel_nazev'] ?? 'Nabídka';
+                                $color = $it['color'] ?? '#2980b9';
+                                $focus = ($idx === 0) ? ' is-focus' : '';
+                                echo '<div class="kf-offer-col' . $focus . '" style="--kf-color:' . htmlspecialchars($color) . ';"'
+                                    . ' data-dod="' . htmlspecialchars($dod_raw) . '">';
+                                echo '<button type="button" class="kf-spine" title="' . htmlspecialchars($dod_raw) . '">'
+                                    . '<span class="kf-spine-text">' . htmlspecialchars($dod_raw) . '</span>'
+                                    . '</button>';
+                                kvalita_render_offer_card($it, $ctx);
+                                echo '</div>';
+                            } ?>
+                        </div>
+                    </div>
+                <?php else:
+                    kvalita_render_offer_card($grp['items'][0], $ctx);
+                endif;
+            endforeach; ?>
+        </div>
+    <?php endif;
+}
+?>
+
+<div id="kvalita-shell">
 <div id="kvalita-view-bar" class="kf-view-bar" data-default="<?= htmlspecialchars($kf_default) ?>">
     <div class="kf-view-toggle btn-group" role="group">
         <button type="button" class="btn btn-sm btn-success kf-view-btn active" data-view="fronta">
-            <i class="glyphicon glyphicon-th-list"></i> Fronta kvality
+            <i class="glyphicon glyphicon-th-list"></i> Fronta TDS
+            <?php if (count($kf_items) > 0): ?><span class="badge"><?= count($kf_items) ?></span><?php endif; ?>
+        </button>
+        <button type="button" class="btn btn-sm btn-default kf-view-btn" data-view="fronta_coa">
+            <i class="glyphicon glyphicon-flask"></i> Fronta COA
+            <?php if (count($kf_coa_items) > 0): ?><span class="badge"><?= count($kf_coa_items) ?></span><?php endif; ?>
         </button>
         <button type="button" class="btn btn-sm btn-default kf-view-btn" data-view="board">
             <i class="glyphicon glyphicon-th"></i> Plachta
         </button>
     </div>
-    <span class="kf-view-hint text-muted">
-        <?= count($kf_items) ?> k řešení · řazeno podle důležitosti · touch-friendly
+    <span class="kf-view-hint text-muted kf-hint-tds">
+        TDS: <?= count($kf_items) ?> · <?= count($kf_groups) ?> surovin
+    </span>
+    <span class="kf-view-hint text-muted kf-hint-coa" style="display:none;">
+        COA: <?= count($kf_coa_items) ?> · <?= count($kf_coa_groups) ?> surovin
     </span>
 </div>
 
 <?php if (!$kf_has_col): ?>
     <div class="alert alert-warning" id="kvalita-fronta-migration" style="margin:0 15px 10px;">
-        Spusťte migraci <code>migrate_kvalita_checklist.sql</code> — checklist se zatím neuloží do DB.
+        Spusťte migraci <code>migrate_kvalita_checklist.sql</code> — checklist TDS se zatím neuloží do DB.
+    </div>
+<?php endif; ?>
+<?php if (!$kf_coa_has): ?>
+    <div class="alert alert-warning" id="kvalita-coa-migration" style="margin:0 15px 10px;">
+        Spusťte migraci <code>migrate_coa_checklist.sql</code> — fronta COA zatím neběží.
     </div>
 <?php endif; ?>
 
-<div id="kvalita-fronta" class="kf-fronta" style="display:none;">
-    <?php if (empty($kf_items)): ?>
-        <div class="alert alert-success" style="margin:10px 15px;">
-            <i class="glyphicon glyphicon-ok"></i> Fronta je prázdná — nic nečeká na KVALITA OK.
-        </div>
-    <?php else: ?>
-        <div class="kf-list">
-            <?php foreach ($kf_items as $it):
-                $off = $it['offer'];
-                $req = $it['req'];
-                $oid = (int)$off['id'];
-                $rid = (int)$req['id'];
-                $prog = $it['progress'];
-                $dod = htmlspecialchars($off['dodavatel_nazev'] ?? 'Neznámý');
-                $sur = htmlspecialchars($req['surovina_nazev'] ?? '—');
-                $pct = (int)$prog['pct'];
-                ?>
-                <div class="kf-row<?= $it['prio'] ? ' is-urgent' : '' ?>"
-                     data-offer-id="<?= $oid ?>"
-                     data-req-id="<?= $rid ?>"
-                     data-files="<?= htmlspecialchars($off['seznam_souboru'] ?? '') ?>">
-                    <button type="button" class="kf-row-head kf-toggle-row">
-                        <div class="kf-row-main">
-                            <div class="kf-row-title">
-                                <?php if ($it['prio']): ?><span class="label label-danger">URG</span><?php endif; ?>
-                                <strong><?= $sur ?></strong>
-                                <span class="text-muted">· <?= $dod ?></span>
-                                <span class="text-muted">#<?= $oid ?></span>
-                            </div>
-                            <div class="kf-row-meta">
-                                <?php if (!empty($req['bio'])): ?><span class="label label-success">BIO</span><?php endif; ?>
-                                <?php if (!empty($req['vegan'])): ?><span class="label label-info">Vegan</span><?php endif; ?>
-                                <?php if ($it['days'] > 0): ?>
-                                    <span class="text-muted">čeká <?= (int)$it['days'] ?> d</span>
-                                <?php else: ?>
-                                    <span class="text-muted">dnes</span>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                        <div class="kf-progress-wrap">
-                            <div class="kf-progress">
-                                <div class="kf-progress-bar" style="width:<?= $pct ?>%;"></div>
-                            </div>
-                            <span class="kf-progress-label"><?= (int)$prog['done'] ?>/<?= (int)$prog['total'] ?></span>
-                            <i class="glyphicon glyphicon-chevron-down kf-chevron"></i>
-                        </div>
-                    </button>
-
-                    <div class="kf-row-body" style="display:none;">
-                        <div class="kf-wizard">
-                            <p class="kf-wizard-intro">
-                                Projdi body — odboukej, až ověříš. <b>KVALITA OK</b> až po všech povinných.
-                            </p>
-                            <div class="kf-steps">
-                                <?php foreach ($it['steps'] as $step):
-                                    $sid = $step['id'];
-                                    $checked = !empty($it['state'][$sid]);
-                                    ?>
-                                    <button type="button"
-                                            class="kf-step<?= $checked ? ' is-done' : ' is-pending' ?>"
-                                            data-step="<?= htmlspecialchars($sid) ?>"
-                                            data-offer-id="<?= $oid ?>"
-                                            aria-pressed="<?= $checked ? 'true' : 'false' ?>">
-                                        <span class="kf-step-check" aria-hidden="true">
-                                            <i class="glyphicon <?= $checked ? 'glyphicon-ok' : 'glyphicon-unchecked' ?>"></i>
-                                        </span>
-                                        <span class="kf-step-text">
-                                            <span class="kf-step-label"><?= htmlspecialchars($step['label']) ?></span>
-                                            <span class="kf-step-hint"><?= htmlspecialchars($step['hint']) ?></span>
-                                        </span>
-                                    </button>
-                                <?php endforeach; ?>
-                            </div>
-
-                            <div class="kf-actions">
-                                <button type="button" class="btn btn-default btn-lg kf-btn-files" data-id="<?= $oid ?>">
-                                    <i class="glyphicon glyphicon-file"></i> TDS
-                                </button>
-                                <button type="button" class="btn btn-warning btn-lg btn-prompt-reason"
-                                        data-id="<?= $oid ?>" data-status="9">DOPLNIT</button>
-                                <button type="button" class="btn btn-danger btn-lg btn-prompt-reason"
-                                        data-id="<?= $oid ?>" data-status="7">KO</button>
-                                <button type="button"
-                                        class="btn btn-success btn-lg btn-quality-approve kf-btn-ok"
-                                        data-id="<?= $oid ?>" data-status="13"
-                                        <?= $prog['all_required'] ? '' : 'disabled' ?>>
-                                    KVALITA OK
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-    <?php endif; ?>
+<div id="kvalita-fronta" class="kf-fronta" data-kind="tds" style="display:none;">
+    <?php kvalita_render_fronta_list($kf_groups, $kf_ctx, 'Fronta TDS je prázdná — nic nečeká na KVALITA OK.'); ?>
 </div>
+
+<div id="kvalita-fronta-coa" class="kf-fronta" data-kind="coa" style="display:none;">
+    <?php if (!$kf_coa_has): ?>
+        <div class="alert alert-warning" style="margin:10px 15px;">Migrace COA ještě neproběhla.</div>
+    <?php else:
+        kvalita_render_fronta_list($kf_coa_groups, $kf_coa_ctx, 'Fronta COA je prázdná — nic nečeká na COA OK.');
+    endif; ?>
+</div>
+</div><!-- /#kvalita-shell -->

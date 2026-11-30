@@ -71,6 +71,10 @@ function renderOfferActionButtons(array $p, array $ctx) {
         }
     } elseif ($is_quality) {
         if ($p_status_id == 12 && $has_spec) $needs_action = true;
+        if ($has_lab && array_key_exists('coa_schvaleno', $p) && empty($p['coa_schvaleno'])
+            && !in_array($p_status_id, [5, 6, 7], true)) {
+            $needs_action = true;
+        }
     } elseif ($is_vyvoj) {
         if (in_array($p_status_id, [13, 2, 11, 10, 4])) $needs_action = true;
     }
@@ -119,8 +123,12 @@ function renderOfferActionButtons(array $p, array $ctx) {
             <i class="glyphicon glyphicon-pause"></i> K ledu
         </button>
         <?php endif; ?>
-        <?php if ($has_lab): ?>
+        <?php
+        $coa_ok = array_key_exists('coa_schvaleno', $p) ? !empty($p['coa_schvaleno']) : true;
+        if ($has_lab && $coa_ok): ?>
             <button class="<?= $btn ?> btn-success btn-wf-direct" data-id="<?= $p_id ?>" data-status="6">TEST OK</button>
+        <?php elseif ($has_lab && !$coa_ok): ?>
+            <button class="<?= $btn ?> btn-default" title="COA čeká na schválení kvalitou (COA OK)" disabled style="color:#999;">Čeká COA OK</button>
         <?php else: ?>
             <button class="<?= $btn ?> btn-default" title="Nelze schválit do výroby bez COA" disabled style="color:#999;">DODAT COA</button>
         <?php endif; ?>

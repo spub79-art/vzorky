@@ -347,20 +347,6 @@ if (!empty($pf_ctx['products'])) {
                     $bg_color = $card_colors['bg'];
                     $opacity = $card_colors['opacity'];
 
-                    $files_tds = []; $files_coa = []; $files_other = [];
-                    if (!empty($off['seznam_souboru'])) {
-                        $pts = explode('^', $off['seznam_souboru']);
-                        foreach ($pts as $pt) {
-                            if (empty(trim($pt))) continue;
-                            $finfo = explode('~', $pt);
-                            $fname = $finfo[0];
-                            $ftype = $finfo[1] ?? 'other';
-
-                            if ($ftype == 'spec') $files_tds[] = $files_tds[] = $fname;
-                            elseif ($ftype == 'lab') $files_coa[] = $fname;
-                            else $files_other[] = $fname;
-                        }
-                    }
                     ?>
                     <div class="rd-offer-grid-item">
                         <div class="rd-offer-card" style="background-color: <?= $bg_color ?>; border-top-color: <?= $border_color ?>; opacity: <?= $opacity ?>;">
@@ -455,74 +441,22 @@ if (!empty($pf_ctx['products'])) {
                             ]);
                             ?>
 
-                            <?php if (!empty($files_tds) || !empty($files_coa) || !empty($files_other)):
-                                $link_doc = trim($off['link_dokumentace']);
-                                $dir_path = "";
-
-                                if (!empty($link_doc) && strpos($link_doc, 'dir=') !== false) {
-                                    $parsed = parse_url($link_doc);
-                                    parse_str($parsed['query'] ?? '', $query_params);
-                                    $dir_path = $query_params['dir'] ?? '';
-                                }
-
-                                if (empty($dir_path)) {
-                                    $base_dir = (defined('IS_DEV') && IS_DEV) ? "DEVEL_DOKUMENTACE_VZORKU" : "DOKUMENTACE_VZORKU";
-                                    $folder_req_name = $id_pozadavek . "_" . preg_replace('/[^a-zA-Z0-9_-]/', '_', $req['surovina_nazev']);
-                                    $folder_off_name = $off['id'] . "_" . preg_replace('/[^a-zA-Z0-9_-]/', '_', ($off['dodavatel_nazev'] ?? 'Neznamy_dodavatel'));
-                                    $dir_path = "/$base_dir/" . rawurlencode($folder_req_name) . "/" . rawurlencode($folder_off_name);
-                                }
-
-                                $safe_dl_base = "https://nextcloud.lifefood.eu/index.php/apps/files/?dir=" . $dir_path . "&scrollto=";
-                                ?>
-                                <div class="rd-offer-files-box">
-                                    <div class="rd-offer-files-head">
-                                        <i class="glyphicon glyphicon-paperclip"></i> Přiložené soubory
-                                    </div>
-                                    <div class="rd-offer-files-body" style="word-wrap: break-word;">
-                                        <?php if (!empty($files_tds)): ?>
-                                            <div class="rd-file-cat-tds"><strong>TDS (Specifikace):</strong><br>
-                                                <?php foreach(array_unique($files_tds) as $f):
-                                                    $dl_link = $safe_dl_base . rawurlencode($f);
-                                                    ?>
-                                                    <div class="rd-file-link">
-                                                        <a href="<?= htmlspecialchars($dl_link) ?>" target="_blank">
-                                                            <i class="glyphicon glyphicon-file rd-file-icon-tds"></i> <?= htmlspecialchars($f) ?>
-                                                        </a>
-                                                    </div>
-                                                <?php endforeach; ?>
-                                            </div>
-                                        <?php endif; ?>
-
-                                        <?php if (!empty($files_coa)): ?>
-                                            <div class="rd-file-cat-coa"><strong>COA (Laboratoř):</strong><br>
-                                                <?php foreach(array_unique($files_coa) as $f):
-                                                    $dl_link = $safe_dl_base . rawurlencode($f);
-                                                    ?>
-                                                    <div class="rd-file-link">
-                                                        <a href="<?= htmlspecialchars($dl_link) ?>" target="_blank">
-                                                            <i class="glyphicon glyphicon-file rd-file-icon-coa"></i> <?= htmlspecialchars($f) ?>
-                                                        </a>
-                                                    </div>
-                                                <?php endforeach; ?>
-                                            </div>
-                                        <?php endif; ?>
-
-                                        <?php if (!empty($files_other)): ?>
-                                            <div class="rd-file-cat-other"><strong>Ostatní:</strong><br>
-                                                <?php foreach(array_unique($files_other) as $f):
-                                                    $dl_link = $safe_dl_base . rawurlencode($f);
-                                                    ?>
-                                                    <div class="rd-file-link">
-                                                        <a href="<?= htmlspecialchars($dl_link) ?>" target="_blank">
-                                                            <i class="glyphicon glyphicon-file rd-file-icon-other"></i> <?= htmlspecialchars($f) ?>
-                                                        </a>
-                                                    </div>
-                                                <?php endforeach; ?>
-                                            </div>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-                            <?php endif; ?>
+                            <?php
+                            if (!function_exists('nabidka_render_files_tiles')) {
+                                include_once __DIR__ . '/offer_files_ui.php';
+                            }
+                            $off['id_pozadavek'] = $id_pozadavek;
+                            $off['surovina_nazev'] = $req['surovina_nazev'] ?? '';
+                            $has_files_any = trim((string)($off['seznam_souboru'] ?? '')) !== '';
+                            if ($has_files_any) {
+                                nabidka_render_files_tiles($off, [
+                                    'context' => 'detail',
+                                    'can_reclassify' => userCanReclassifyOfferFiles(),
+                                    'surovina_nazev' => $req['surovina_nazev'] ?? '',
+                                    'show_missing' => true,
+                                ]);
+                            }
+                            ?>
 
                             <h5 class="rd-offer-chat-title"><i class="glyphicon glyphicon-list-alt" style="color:#aaa; font-size:11px;"></i> Deník událostí k nabídce</h5>
                             <div class="rd-offer-chat-scroll" style="background: #fafafa; border: 1px solid #e3e3e3; padding: 8px; border-radius: 3px; max-height: 250px; overflow-y: auto;">

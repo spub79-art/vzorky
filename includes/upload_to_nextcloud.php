@@ -176,14 +176,44 @@ if (count($uploaded_db_strings) > 0) {
 
     // Po TDS ve stavu CENA OK → automaticky kvalitě (bez tlačítka PŘEDAT KVALITĚ)
     $uploaded_spec = false;
+    $uploaded_lab = false;
     foreach ($uploaded_db_strings as $uds) {
         if (substr($uds, -5) === '~spec') {
             $uploaded_spec = true;
-            break;
+        }
+        if (substr($uds, -4) === '~lab') {
+            $uploaded_lab = true;
         }
     }
     if ($uploaded_spec && function_exists('nabidka_auto_predani_kvalite_po_tds')) {
         nabidka_auto_predani_kvalite_po_tds($conn, (int)$id_nabidka);
+    }
+
+    // Nové COA → reset schválení (fronta COA znovu)
+    if ($uploaded_lab) {
+        $has_coa_col = false;
+        $chk = @mysqli_query($conn, "SHOW COLUMNS FROM pozadavky_nabidky LIKE 'coa_schvaleno'");
+        if ($chk && mysqli_num_rows($chk) > 0) {
+            $has_coa_col = true;
+        }
+        if ($has_coa_col) {
+            mysqli_query($conn, "UPDATE pozadavky_nabidky
+                SET coa_schvaleno = 0, coa_checklist = NULL, updated_at = NOW()
+                WHERE id = " . intval($id_nabidka));
+            zapis_do_historie($conn, $id_pozadavek, intval($id_nabidka), 'soubor',
+                'Nahráno nové COA — čeká na schválení kvality (COA OK)');
+            if (function_exists('sendTelegram')) {
+                include_once __DIR__ . '/telegram.php';
+                $kdo = is_array($_SESSION['username'] ?? null)
+                    ? ($_SESSION['username'][0] ?? 'Nákup')
+                    : (string)($_SESSION['username'] ?? 'Nákup');
+                $msg = "🔬 <b>COA nahráno — čeká kontrola kvality</b>\n"
+                    . "<b>Surovina:</b> $surovina_nazev\n"
+                    . "<b>Dodavatel:</b> $dodavatel_nazev\n"
+                    . "<b>Nahrál/a:</b> $kdo";
+                @sendTelegram($msg, 'kvalita');
+            }
+        }
     }
 
     @file_put_contents('last_change.txt', time());

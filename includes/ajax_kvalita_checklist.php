@@ -1,6 +1,7 @@
 <?php
 /**
- * Uložení / načtení checklistu fronty kvality.
+ * Uložení / načtení checklistu fronty kvality (TDS) nebo COA.
+ * POST/GET: id, step, val, kind=tds|coa
  */
 session_start();
 header('Content-Type: application/json; charset=utf-8');
@@ -25,7 +26,18 @@ if (!$is_adm && !$is_quality) {
     exit;
 }
 
-if (!kvalita_has_checklist_column($conn)) {
+$kind = strtolower(trim((string)($_POST['kind'] ?? $_GET['kind'] ?? 'tds')));
+if ($kind !== 'coa') {
+    $kind = 'tds';
+}
+
+$col = $kind === 'coa' ? 'coa_checklist' : 'kvalita_checklist';
+if ($kind === 'coa') {
+    if (!coa_has_columns($conn)) {
+        echo json_encode(['ok' => false, 'error' => 'Chybí migrace migrate_coa_checklist.sql']);
+        exit;
+    }
+} elseif (!kvalita_has_checklist_column($conn)) {
     echo json_encode(['ok' => false, 'error' => 'Chybí migrace migrate_kvalita_checklist.sql']);
     exit;
 }
@@ -37,11 +49,12 @@ if ($id <= 0) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $r = mysqli_query($conn, "SELECT kvalita_checklist FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
+    $r = mysqli_query($conn, "SELECT `$col` AS cl FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
     $row = $r ? mysqli_fetch_assoc($r) : null;
     echo json_encode([
         'ok' => true,
-        'state' => kvalita_parse_checklist($row['kvalita_checklist'] ?? ''),
+        'kind' => $kind,
+        'state' => kvalita_parse_checklist($row['cl'] ?? ''),
     ]);
     exit;
 }
@@ -53,14 +66,14 @@ if ($step === '') {
     exit;
 }
 
-$r = mysqli_query($conn, "SELECT id, id_pozadavek, id_status, kvalita_checklist FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
+$r = mysqli_query($conn, "SELECT id, `$col` AS cl FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
 $row = $r ? mysqli_fetch_assoc($r) : null;
 if (!$row) {
     echo json_encode(['ok' => false, 'error' => 'Nabídka nenalezena.']);
     exit;
 }
 
-$state = kvalita_parse_checklist($row['kvalita_checklist'] ?? '');
+$state = kvalita_parse_checklist($row['cl'] ?? '');
 if ($val) {
     $state[$step] = 1;
 } else {
@@ -68,7 +81,7 @@ if ($val) {
 }
 
 $json = mysqli_real_escape_string($conn, json_encode($state, JSON_UNESCAPED_UNICODE));
-$ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET kvalita_checklist = '$json', updated_at = NOW() WHERE id = $id");
+$ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET `$col` = '$json', updated_at = NOW() WHERE id = $id");
 if (!$ok) {
     echo json_encode(['ok' => false, 'error' => 'Uložení selhalo.']);
     exit;
@@ -76,4 +89,4 @@ if (!$ok) {
 
 @file_put_contents(__DIR__ . '/../last_change.txt', time());
 
-echo json_encode(['ok' => true, 'state' => $state]);
+echo json_encode(['ok' => true, 'kind' => $kind, 'state' => $state]);

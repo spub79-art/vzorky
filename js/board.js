@@ -164,12 +164,24 @@ function reloadRequestDetailIfOpen(callback) {
 
 function reloadBoard() {
     if (!$('#board-container').length) return;
-    $('#board-container').load(window.location.href + ' #board-container > *', function() {
+    var url = window.location.href;
+    var pending = 1;
+    var after = function() {
+        pending--;
+        if (pending > 0) return;
         applyFilters();
         applySysHistoryVisibility();
         if (typeof $.fn.select2 !== 'undefined') { $('.select2-dod').select2({ dropdownParent: $('#mNN'), tags: true }); }
         initBoardReqSelect2();
-    });
+        if (typeof window.refreshKvalitaFrontaUI === 'function') {
+            window.refreshKvalitaFrontaUI();
+        }
+    };
+    if ($('#kvalita-shell').length) {
+        pending++;
+        $('#kvalita-shell').load(url + ' #kvalita-shell > *', after);
+    }
+    $('#board-container').load(url + ' #board-container > *', after);
 }
 
 function safeReload(opts) {
@@ -1029,7 +1041,15 @@ $(document).ready(function() {
         var txt = $('#mReasonText').val().trim(); if(!txt) { sysAlert("Zadejte prosím důvod.", "warning"); return; }
         var btn = $(this); btn.prop('disabled', true).text('Ukládám...');
         $.post('includes/update_status_nabidka.php', { id: $('#mReasonId').val(), status: $('#mReasonStatus').val(), poznamka: txt }, function() {
-            $('#mReason').modal('hide'); btn.prop('disabled', false).text('Potvrdit akci'); safeReload();
+            btn.prop('disabled', false).text('Potvrdit akci');
+            var done = false;
+            var finish = function() {
+                if (done) return;
+                done = true;
+                safeReload({ forceBoard: true });
+            };
+            $('#mReason').one('hidden.bs.modal', finish).modal('hide');
+            setTimeout(finish, 500);
         });
     });
 
@@ -1089,7 +1109,15 @@ $(document).ready(function() {
             status: $('#mQualStatus').val(),
             poznamka: 'Systémová akce: KVALITA OK (TDS schváleno)'
         }, function() {
-            $('#mQualityModal').modal('hide'); btn.prop('disabled', false).text('Potvrdit schválení'); safeReload();
+            btn.prop('disabled', false).text('Potvrdit schválení');
+            var done = false;
+            var finish = function() {
+                if (done) return;
+                done = true;
+                safeReload({ forceBoard: true });
+            };
+            $('#mQualityModal').one('hidden.bs.modal', finish).modal('hide');
+            setTimeout(finish, 500);
         });
     });
 
@@ -1436,113 +1464,341 @@ $(document).ready(function() {
     });
 
     // =========================================================================
-    // FRONTA KVALITY (MVP) — přepínač, accordion, touch checklist
+    // FRONTA KVALITY — přepínač, bubliny, checklist (re-init po AJAX reloadu)
     // =========================================================================
-    (function initKvalitaFronta() {
+    var KF_VIEW_KEY = 'vzorky_kvalita_view';
+
+    function kfFocusCol($col) {
+        if (!$col || !$col.length) return;
+        var $wrap = $col.closest('.kf-bubbles');
+        if ($wrap.length) {
+            $wrap.find('.kf-offer-col').removeClass('is-focus');
+            $wrap.find('.kf-row').removeClass('is-open').find('.kf-row-body').hide();
+            $col.addClass('is-focus');
+        }
+        var $row = $col.find('.kf-row').first();
+        if ($row.hasClass('kf-row-waiting')) return;
+        $row.addClass('is-open').find('.kf-row-body').css('display', 'flex');
+    }
+
+    function applyKvalitaView(v) {
         var $bar = $('#kvalita-view-bar');
         if (!$bar.length) return;
+        if (v !== 'fronta' && v !== 'fronta_coa' && v !== 'board') v = 'fronta';
+        $bar.find('.kf-view-btn').removeClass('btn-success active').addClass('btn-default');
+        $bar.find('.kf-view-btn[data-view="' + v + '"]').removeClass('btn-default').addClass('btn-success active');
+        $('#kvalita-fronta, #kvalita-fronta-coa').hide();
+        $bar.find('.kf-hint-tds, .kf-hint-coa').hide();
+        if (v === 'fronta') {
+            $('#kvalita-fronta').show();
+            $bar.find('.kf-hint-tds').show();
+            $('#board-container').hide();
+        } else if (v === 'fronta_coa') {
+            $('#kvalita-fronta-coa').show();
+            $bar.find('.kf-hint-coa').show();
+            $('#board-container').hide();
+        } else {
+            $('#board-container').show();
+            if (typeof refreshHistoryPreviews === 'function') {
+                setTimeout(refreshHistoryPreviews, 50);
+            }
+        }
+        try { localStorage.setItem(KF_VIEW_KEY, v); } catch (e) {}
+    }
 
-        var storageKey = 'vzorky_kvalita_view';
+    function kfInitOpenRows($root) {
+        $root.find('.kf-bubbles').each(function() {
+            var $wrap = $(this);
+            var $first = $wrap.find('.kf-offer-col').has('.kf-row:not(.kf-row-waiting)').first();
+            if (!$first.length) $first = $wrap.find('.kf-offer-col').first();
+            kfFocusCol($first);
+        });
+        $root.children('.kf-list').children('.kf-row:not(.kf-row-waiting)').each(function() {
+            var $row = $(this);
+            $row.addClass('is-open').find('.kf-row-body').css('display', 'flex');
+        });
+    }
+
+    window.refreshKvalitaFrontaUI = function() {
+        var $bar = $('#kvalita-view-bar');
+        if (!$bar.length) return;
         var def = $bar.data('default') || 'fronta';
         var saved = null;
-        try { saved = localStorage.getItem(storageKey); } catch (e) {}
-        var view = (saved === 'fronta' || saved === 'board') ? saved : def;
+        try { saved = localStorage.getItem(KF_VIEW_KEY); } catch (e) {}
+        var view = (saved === 'fronta' || saved === 'fronta_coa' || saved === 'board') ? saved : def;
+        applyKvalitaView(view);
+        kfInitOpenRows($('#kvalita-fronta'));
+        kfInitOpenRows($('#kvalita-fronta-coa'));
+    };
 
-        function applyView(v) {
-            view = v;
-            $bar.find('.kf-view-btn').removeClass('btn-success active').addClass('btn-default');
-            $bar.find('.kf-view-btn[data-view="' + v + '"]').removeClass('btn-default').addClass('btn-success active');
-            if (v === 'fronta') {
-                $('#kvalita-fronta').show();
-                $('#board-container').hide();
-            } else {
-                $('#kvalita-fronta').hide();
-                $('#board-container').show();
-                if (typeof refreshHistoryPreviews === 'function') {
-                    setTimeout(refreshHistoryPreviews, 50);
-                }
-            }
-            try { localStorage.setItem(storageKey, v); } catch (e) {}
+    window.refreshKvalitaFrontaUI();
+
+    $(document).on('click', '#kvalita-view-bar .kf-view-btn', function() {
+        applyKvalitaView($(this).data('view'));
+    });
+
+    $(document).on('click', '.kf-bubbles .kf-spine', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        kfFocusCol($(this).closest('.kf-offer-col'));
+    });
+
+    $(document).on('click', '.kf-toggle-row', function(e) {
+        e.preventDefault();
+        var $row = $(this).closest('.kf-row');
+        var $col = $row.closest('.kf-offer-col');
+        if ($col.closest('.kf-bubbles').length) {
+            kfFocusCol($col);
+            return;
         }
-        applyView(view);
+        var $list = $row.closest('.kf-list');
+        var open = $row.hasClass('is-open');
+        $list.children('.kf-row.is-open').not($row).removeClass('is-open').find('.kf-row-body').hide();
+        if (!open) {
+            $row.addClass('is-open').find('.kf-row-body').css('display', 'flex');
+        } else {
+            $row.removeClass('is-open').find('.kf-row-body').hide();
+        }
+    });
 
-        $bar.on('click', '.kf-view-btn', function() {
-            applyView($(this).data('view'));
-        });
+    $(document).on('click', '.kf-chat-toggle', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        $(this).closest('.kf-chat').toggleClass('is-collapsed');
+    });
 
-        $(document).on('click', '.kf-toggle-row', function(e) {
-            e.preventDefault();
-            var $row = $(this).closest('.kf-row');
-            var open = $row.hasClass('is-open');
-            $('.kf-row.is-open').removeClass('is-open').find('.kf-row-body').slideUp(150);
-            if (!open) {
-                $row.addClass('is-open').find('.kf-row-body').slideDown(150);
+    $(document).on('click', '#kvalita-fronta .kf-chat-log, #kvalita-fronta .kf-chat-compose, #kvalita-fronta-coa .kf-chat-log, #kvalita-fronta-coa .kf-chat-compose', function(e) {
+        e.stopPropagation();
+    });
+    $(document).on('click', '#kvalita-fronta .btn-inline-comment', function() {
+        try { localStorage.setItem(KF_VIEW_KEY, 'fronta'); } catch (err) {}
+    });
+    $(document).on('click', '#kvalita-fronta-coa .btn-inline-comment', function() {
+        try { localStorage.setItem(KF_VIEW_KEY, 'fronta_coa'); } catch (err) {}
+    });
+
+    function refreshRowProgress($row, kind) {
+        kind = kind || null;
+        var $steps = kind
+            ? $row.find('.kf-step[data-kind="' + kind + '"]')
+            : $row.find('.kf-step');
+        var total = $steps.length;
+        var done = $steps.filter('.is-done').length;
+        var pct = total ? Math.round(100 * done / total) : 0;
+        var allDone = total > 0 && done === total;
+
+        if (kind) {
+            $row.find('.kf-btn-ok[data-kind="' + kind + '"]').prop('disabled', !allDone);
+            var labelPrefix = kind === 'coa' ? 'COA ' : (kind === 'tds' ? 'TDS ' : '');
+            var $lab = $row.find('.kf-progress-label[title="' + (kind === 'coa' ? 'COA' : 'TDS') + '"]');
+            if ($lab.length) {
+                $lab.text(labelPrefix + done + '/' + total);
+            } else if (!$row.find('.kf-progress-label[title]').length) {
+                $row.find('.kf-progress-bar').css('width', pct + '%');
+                $row.find('.kf-progress-label').first().text(done + '/' + total);
+                $row.find('.kf-btn-ok').prop('disabled', !allDone);
             }
-        });
-
-        function refreshRowProgress($row) {
-            var $steps = $row.find('.kf-step');
-            var total = $steps.length;
-            var done = $steps.filter('.is-done').length;
-            var pct = total ? Math.round(100 * done / total) : 0;
+        } else {
             $row.find('.kf-progress-bar').css('width', pct + '%');
-            $row.find('.kf-progress-label').text(done + '/' + total);
-            var all = total > 0 && done === total;
-            $row.find('.kf-btn-ok').prop('disabled', !all);
+            $row.find('.kf-progress-label').first().text(done + '/' + total);
+            $row.find('.kf-btn-ok').prop('disabled', !allDone);
+        }
+    }
+
+    $(document).on('click', '.kf-step', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var $btn = $(this);
+        var $row = $btn.closest('.kf-row');
+        var offerId = $btn.data('offer-id');
+        var step = $btn.data('step');
+        var kind = $btn.data('kind') || $row.data('kind') || 'tds';
+        var nowDone = !$btn.hasClass('is-done');
+
+        if (nowDone) {
+            $btn.removeClass('is-pending').addClass('is-done')
+                .attr('aria-pressed', 'true')
+                .find('.kf-step-check i').removeClass('glyphicon-unchecked').addClass('glyphicon-ok');
+        } else {
+            $btn.removeClass('is-done').addClass('is-pending')
+                .attr('aria-pressed', 'false')
+                .find('.kf-step-check i').removeClass('glyphicon-ok').addClass('glyphicon-unchecked');
+        }
+        refreshRowProgress($row, kind);
+
+        $.post('includes/ajax_kvalita_checklist.php', {
+            id: offerId,
+            step: step,
+            val: nowDone ? 1 : 0,
+            kind: kind
+        });
+    });
+
+    $(document).on('click', '.kf-btn-ok[disabled]', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof sysAlert === 'function') {
+            sysAlert('Nejdřív odboukej všechny body checklistu.', 'warning');
+        }
+    });
+
+    // DOPLNIT / KO z TDS fronty
+    $(document).on('click', '#kvalita-fronta .btn-prompt-reason', function() {
+        try { localStorage.setItem(KF_VIEW_KEY, 'fronta'); } catch (err) {}
+    });
+    $(document).on('click', '#kvalita-fronta-coa .btn-prompt-reason', function() {
+        try { localStorage.setItem(KF_VIEW_KEY, 'fronta_coa'); } catch (err) {}
+    });
+
+    // COA OK (z TDS karty i z Fronty COA — zůstat na aktuální záložce)
+    $(document).on('click', '.btn-coa-approve:not([disabled])', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var id = $(this).data('id');
+        var onFronta = $(this).closest('#kvalita-fronta').length > 0;
+        var go = function() {
+            $.post('includes/ajax_coa_action.php', { id: id, action: 'approve' }, function(res) {
+                if (typeof res === 'string') {
+                    try { res = JSON.parse(res); } catch (err) { res = null; }
+                }
+                if (!res || !res.ok) {
+                    if (typeof sysAlert === 'function') {
+                        sysAlert((res && res.error) || 'COA OK selhalo.', 'danger');
+                    }
+                    return;
+                }
+                try {
+                    localStorage.setItem(KF_VIEW_KEY, onFronta ? 'fronta' : 'fronta_coa');
+                } catch (err) {}
+                safeReload({ forceBoard: true });
+            }).fail(function() {
+                if (typeof sysAlert === 'function') sysAlert('Chyba spojení při COA OK.', 'danger');
+            });
+        };
+        if (typeof sysConfirm === 'function') {
+            sysConfirm('Potvrdit <b>COA OK</b>?<br><small class="text-muted">Šarže / rozbor je v pořádku — lze pustit k výrobnímu testu.</small>', go, 'Ano, COA OK', 'btn-success');
+        } else {
+            go();
+        }
+    });
+
+    // COA DOPLNIT (status beze změny)
+    $(document).on('click', '.btn-coa-doplnit', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var id = $(this).data('id');
+        var onFronta = $(this).closest('#kvalita-fronta').length > 0;
+        try {
+            localStorage.setItem(KF_VIEW_KEY, onFronta ? 'fronta' : 'fronta_coa');
+        } catch (err) {}
+        var send = function(note) {
+            $.post('includes/ajax_coa_action.php', { id: id, action: 'doplnit', poznamka: note }, function(res) {
+                if (typeof res === 'string') {
+                    try { res = JSON.parse(res); } catch (err) { res = null; }
+                }
+                if (!res || !res.ok) {
+                    if (typeof sysAlert === 'function') {
+                        sysAlert((res && res.error) || 'Doplnění COA selhalo.', 'danger');
+                    }
+                    return;
+                }
+                safeReload({ forceBoard: true });
+            });
+        };
+        if (typeof sysPrompt === 'function') {
+            sysPrompt('Co má nákup u COA doplnit / opravit?', function(val) {
+                var note = (val || '').trim();
+                if (!note) {
+                    if (typeof sysAlert === 'function') sysAlert('Zadejte důvod.', 'warning');
+                    return;
+                }
+                send(note);
+            }, 'Odeslat nákupu', 'btn-warning');
+        } else {
+            var note = window.prompt('Co má nákup u COA doplnit?');
+            if (note === null) return;
+            note = String(note).trim();
+            if (!note) return;
+            send(note);
+        }
+    });
+
+    // Překlasifikace typu dokumentu — nejdřív potvrzení, pak změna
+    var OF_TYPE_LABELS = { spec: 'TDS', lab: 'COA', other: 'Ostatní' };
+
+    $(document).on('change', '.of-type-select', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var $sel = $(this);
+        var $panel = $sel.closest('.of-panel');
+        var $row = $sel.closest('.of-row');
+        var id = $sel.data('id');
+        var token = $sel.data('token');
+        var from = String($sel.data('current') || '');
+        var to = String($sel.val() || '');
+        var ctx = $panel.hasClass('of-panel-fronta') ? 'fronta' : 'detail';
+        var fname = $sel.closest('.of-file').find('.of-file-name').text() || 'soubor';
+
+        if (!to || to === from) {
+            $sel.val(from);
+            return;
         }
 
-        $(document).on('click', '.kf-step', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var $btn = $(this);
-            var $row = $btn.closest('.kf-row');
-            var offerId = $btn.data('offer-id');
-            var step = $btn.data('step');
-            var nowDone = !$btn.hasClass('is-done');
+        // Vrátit select na původní, dokud nepotvrdí
+        $sel.val(from);
 
-            if (nowDone) {
-                $btn.removeClass('is-pending').addClass('is-done')
-                    .attr('aria-pressed', 'true')
-                    .find('.kf-step-check i').removeClass('glyphicon-unchecked').addClass('glyphicon-ok');
-            } else {
-                $btn.removeClass('is-done').addClass('is-pending')
-                    .attr('aria-pressed', 'false')
-                    .find('.kf-step-check i').removeClass('glyphicon-ok').addClass('glyphicon-unchecked');
-            }
-            refreshRowProgress($row);
+        var fromL = OF_TYPE_LABELS[from] || from;
+        var toL = OF_TYPE_LABELS[to] || to;
+        var msg = 'Přesunout <b>' + $('<div>').text(fname).html() + '</b><br>'
+            + fromL + ' → <b>' + toL + '</b>?';
+        if (from === 'spec' || from === 'lab') {
+            msg += '<br><small class="text-muted">Slot „' + fromL + '“ zůstane prázdný — nákup má dodat správný dokument.</small>';
+        }
 
-            $.post('includes/ajax_kvalita_checklist.php', {
-                id: offerId,
-                step: step,
-                val: nowDone ? 1 : 0
+        var doChange = function() {
+            $row.addClass('is-busy');
+            $.post('includes/ajax_reclassify_file.php', {
+                id: id,
+                token: token,
+                type: to,
+                context: ctx
+            }).done(function(res) {
+                if (typeof res === 'string') {
+                    try { res = JSON.parse(res); } catch (err) { res = null; }
+                }
+                if (!res || !res.ok) {
+                    $row.removeClass('is-busy');
+                    if (typeof sysAlert === 'function') {
+                        sysAlert((res && res.error) || 'Nepodařilo se změnit typ.', 'danger');
+                    }
+                    return;
+                }
+                if (res.html) {
+                    $panel.replaceWith($(res.html));
+                } else {
+                    $row.removeClass('is-busy');
+                }
+                var $kf = $('.kf-row[data-offer-id="' + id + '"]');
+                if ($kf.length && res.seznam_souboru !== undefined) {
+                    $kf.attr('data-files', res.seznam_souboru);
+                }
+                if (ctx === 'fronta') {
+                    try { localStorage.setItem(KF_VIEW_KEY, 'fronta'); } catch (err) {}
+                }
+                setTimeout(function() { safeReload({ forceBoard: true }); }, 350);
             }).fail(function() {
-                // UX necháme lokálně; při chybě migrace stačí soft fail
+                $row.removeClass('is-busy');
+                if (typeof sysAlert === 'function') {
+                    sysAlert('Chyba spojení při změně typu.', 'danger');
+                }
             });
-        });
+        };
 
-        $(document).on('click', '.kf-btn-files', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var id = $(this).data('id');
-            var $trigger = $('.btn-open-files-modal[data-id="' + id + '"]').first();
-            if ($trigger.length) {
-                $trigger.trigger('click');
-            } else {
-                $('#mOfferFilesContent').html('<div style="text-align:center;color:#999;padding:20px;"><i class="glyphicon glyphicon-refresh spinning"></i></div>');
-                $('#mOfferFiles').modal('show');
-                $.post('includes/ajax_offer_files_modal.php', { id: id }, function(data) {
-                    $('#mOfferFilesContent').html(data);
-                });
-            }
-        });
-
-        $(document).on('click', '.kf-btn-ok[disabled]', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (typeof sysAlert === 'function') {
-                sysAlert('Nejdřív odboukej všechny body checklistu.', 'warning');
-            }
-        });
-    })();
+        if (typeof sysConfirm === 'function') {
+            sysConfirm(msg, doChange, 'Ano, přesunout', 'btn-warning');
+        } else if (window.confirm(fname + ': ' + fromL + ' → ' + toL + '?')) {
+            doChange();
+        }
+    });
 
 }); // KONEC $(document).ready()

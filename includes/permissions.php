@@ -128,3 +128,10 @@ function requireClaimNakupAccess() {
         die('Nepovolený přístup.');
     }
 }
+
+/** Překlasifikace typu přílohy (TDS/COA/Ostatní) — kvalita, vývoj, admin. */
+function userCanReclassifyOfferFiles() {
+    return !empty($_SESSION['adm'])
+        || !empty($_SESSION['kvalita'])
+        || !empty($_SESSION['vyvoj']);
+}

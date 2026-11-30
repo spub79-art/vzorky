@@ -57,6 +57,10 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
         if (!$has_lab && in_array($p_status_id, [12, 13, 10, 4, 8, 11])) $needs_action = true;
     } elseif ($is_quality) {
         if ($p_status_id == 12 && $has_spec) $needs_action = true;
+        if ($has_lab && array_key_exists('coa_schvaleno', $p) && empty($p['coa_schvaleno'])
+            && !in_array($p_status_id, [5, 6, 7], true)) {
+            $needs_action = true;
+        }
     } elseif ($is_vyvoj) {
         if (in_array($p_status_id, [13, 2, 11, 10, 4])) $needs_action = true;
     }
