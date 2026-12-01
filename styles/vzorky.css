@@ -60,9 +60,88 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 .req-card.offer-rejected { display: none; }
 .req-header { padding: 8px 10px 4px 10px; border-bottom: none; }
 .req-title-row { display: flex; justify-content: space-between; align-items: flex-start; }
-.req-title { font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; flex: 1; }
+.req-title-hover {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	pointer-events: auto;
+	cursor: pointer;
+}
+.req-title { font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; display: inline; }
 .req-title.is-cancelled { color: #777; }
 .req-title.is-active { color: #222; }
+#req-summary-float.req-summary-pop {
+	position: fixed;
+	z-index: 1080;
+	display: none;
+	width: 280px;
+	max-width: calc(100vw - 24px);
+	max-height: min(70vh, 420px);
+	overflow-y: auto;
+	padding: 10px 12px;
+	background: #fff;
+	border: 1px solid #cfd8dc;
+	border-radius: 8px;
+	box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+	font-size: 12px;
+	line-height: 1.35;
+	color: #333;
+	pointer-events: auto;
+}
+#req-summary-float.req-summary-pop.is-open { display: block; }
+.req-sum-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 8px;
+	margin-bottom: 8px;
+	padding-bottom: 6px;
+	border-bottom: 1px solid #eee;
+}
+.req-sum-head strong {
+	font-size: 13px;
+	text-transform: uppercase;
+	letter-spacing: 0.3px;
+}
+.req-sum-list {
+	list-style: none;
+	margin: 0 0 6px;
+	padding: 0;
+}
+.req-sum-list li {
+	margin: 0 0 3px;
+	display: flex;
+	gap: 8px;
+}
+.req-sum-k {
+	flex: 0 0 68px;
+	color: #888;
+	font-weight: 600;
+	font-size: 11px;
+}
+.req-sum-offers {
+	list-style: none;
+	margin: 0 0 6px;
+	padding: 6px 0 0;
+	border-top: 1px dashed #e5e5e5;
+}
+.req-sum-offers li { margin: 0 0 4px; }
+.req-sum-more { font-size: 11px; margin-bottom: 4px; }
+.req-sum-led {
+	margin-top: 6px;
+	padding: 6px 8px;
+	background: #fff8e6;
+	border: 1px solid #f0e0b2;
+	border-radius: 5px;
+}
+.req-sum-led-h { font-weight: 700; font-size: 11px; color: #9a7b0a; margin-bottom: 3px; }
+.req-sum-led-row { font-size: 11px; color: #555; margin-bottom: 2px; }
+.req-sum-note {
+	margin-top: 6px;
+	padding-top: 6px;
+	border-top: 1px dashed #e5e5e5;
+	color: #555;
+}
 .req-actions { display: flex; gap: 4px; align-items: center; justify-content: flex-end; flex-shrink: 0; }
 
 /* Šnek — dlouhé dodání (vidí všichni; nastavuje Nákup u nabídky) */

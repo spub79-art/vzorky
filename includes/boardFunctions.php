@@ -1046,4 +1046,180 @@ function renderHistoryRow($h, $is_adm, $current_uid) {
     </div>
     <?php
 }
+
+/**
+ * Rychlý souhrn požadavku pro hover u názvu na plachtě.
+ * $hist_req = historie požadavku; $hist_off_map = historie nabídek [id_nabidka => rows]
+ */
+function req_card_summary_html($conn, array $row, array $hist_req = [], array $hist_off_map = []) {
+    $rid = (int)($row['id'] ?? 0);
+    $date_created = !empty($row['datumPozadavek']) ? strtotime($row['datumPozadavek']) : false;
+
+    $zadavatel = '';
+    if (!empty($hist_req)) {
+        foreach (array_reverse($hist_req) as $hr) {
+            if (($hr['typ_zaznamu'] ?? '') === 'zalozeni') {
+                $zadavatel = trim((string)($hr['jmeno_user'] ?? ''));
+                break;
+            }
+        }
+        if ($zadavatel === '') {
+            foreach (array_reverse($hist_req) as $hr) {
+                $jn = trim((string)($hr['jmeno_user'] ?? ''));
+                if ($jn !== '') {
+                    $zadavatel = $jn;
+                    break;
+                }
+            }
+        }
+    }
+
+    $nakup = trim((string)($row['nakupci_jmeno'] ?? ''));
+    $req_st = (int)($row['id_status'] ?? 0);
+    $req_st_label = '';
+    if (in_array($req_st, [5, 7, 8], true)) {
+        $req_st_label = strip_tags(getStatusHtml($conn, $req_st));
+        if ($req_st_label === '') {
+            $req_st_label = $req_st === 8 ? 'K ledu' : ($req_st === 7 ? 'Zrušeno' : 'KO');
+        }
+    }
+
+    $certs = [];
+    if (!empty($row['bio'])) $certs[] = 'BIO';
+    if (!empty($row['vegan'])) $certs[] = 'Vegan';
+    if (!empty($row['bezlepek'])) $certs[] = 'Bezlepek';
+    if (!empty($row['kosher'])) $certs[] = 'Kosher';
+    if (!empty($row['halal'])) $certs[] = 'Halal';
+
+    $offers = is_array($row['nabidky_pole'] ?? null) ? $row['nabidky_pole'] : [];
+    $off_lines = [];
+    $led_n = 0;
+    $ko_n = 0;
+    foreach ($offers as $off) {
+        if (empty($off['id'])) continue;
+        $st = (int)($off['id_status'] ?? 0);
+        $dod = trim((string)($off['dodavatel_nazev'] ?? ('#' . (int)$off['id'])));
+        $st_html = getStatusHtml($conn, $st);
+        if (function_exists('nabidkaJeOdlozena') && nabidkaJeOdlozena($st)) {
+            $led_n++;
+        }
+        if (function_exists('nabidkaJeZamitnuta') && nabidkaJeZamitnuta($st)) {
+            $ko_n++;
+        }
+        $off_lines[] = '<li><b>' . htmlspecialchars($dod) . '</b> '
+            . '<span class="text-muted">#' . (int)$off['id'] . '</span> '
+            . $st_html . '</li>';
+    }
+
+    // Poslední zmínky o ledu / odložení z historie
+    $led_notes = [];
+    $scan = $hist_req;
+    foreach ($offers as $off) {
+        $oid = (int)($off['id'] ?? 0);
+        if ($oid > 0 && !empty($hist_off_map[$oid]) && is_array($hist_off_map[$oid])) {
+            foreach ($hist_off_map[$oid] as $h) {
+                $scan[] = $h;
+            }
+        }
+    }
+    foreach ($scan as $h) {
+        $txt = (string)($h['text_hodnota'] ?? '');
+        $low = mb_strtolower($txt, 'UTF-8');
+        if (strpos($low, 'ledu') === false && strpos($low, 'odlož') === false && strpos($low, 'odloz') === false) {
+            continue;
+        }
+        $when = !empty($h['vytvoreno']) ? date('j.n.Y', strtotime($h['vytvoreno'])) : '';
+        $who = trim((string)($h['jmeno_user'] ?? ''));
+        $snip = trim(preg_replace('/\s+/', ' ', $txt));
+        if (mb_strlen($snip, 'UTF-8') > 90) {
+            $snip = mb_substr($snip, 0, 87, 'UTF-8') . '…';
+        }
+        $led_notes[] = ($when !== '' ? $when . ' · ' : '')
+            . ($who !== '' ? htmlspecialchars($who) . ': ' : '')
+            . htmlspecialchars($snip);
+        if (count($led_notes) >= 3) {
+            break;
+        }
+    }
+
+    $dor = trim((string)($row['predpokladane_doruceni'] ?? ''));
+    if ($dor === '0000-00-00') {
+        $dor = '';
+    }
+
+    ob_start();
+    ?>
+    <div class="req-sum-inner">
+        <div class="req-sum-head">
+            <strong><?= htmlspecialchars($row['surovina_nazev'] ?? '') ?></strong>
+            <span class="text-muted">#<?= $rid ?></span>
+        </div>
+        <ul class="req-sum-list">
+            <li><span class="req-sum-k">Zadal</span>
+                <?= $zadavatel !== '' ? htmlspecialchars($zadavatel) : '<span class="text-muted">—</span>' ?>
+            </li>
+            <li><span class="req-sum-k">Kdy</span>
+                <?= $date_created ? date('j.n.Y H:i', $date_created) : '—' ?>
+            </li>
+            <li><span class="req-sum-k">Nákup</span>
+                <?= $nakup !== '' ? htmlspecialchars($nakup) : '<em class="text-muted">volné</em>' ?>
+            </li>
+            <?php if ($req_st_label !== ''): ?>
+                <li><span class="req-sum-k">Stav</span> <?= htmlspecialchars($req_st_label) ?></li>
+            <?php endif; ?>
+            <?php if (!empty($row['priorita'])): ?>
+                <li><span class="req-sum-k">Priorita</span> <span class="text-danger">URGENT</span></li>
+            <?php endif; ?>
+            <?php if ($certs): ?>
+                <li><span class="req-sum-k">Cert.</span> <?= htmlspecialchars(implode(', ', $certs)) ?></li>
+            <?php endif; ?>
+            <?php if (!empty($row['zakaznici_seznam'])): ?>
+                <li><span class="req-sum-k">Zákazník</span> <?= htmlspecialchars($row['zakaznici_seznam']) ?></li>
+            <?php endif; ?>
+            <?php if (!empty($row['produkty_seznam'])): ?>
+                <li><span class="req-sum-k">Produkt</span> <?= htmlspecialchars($row['produkty_seznam']) ?></li>
+            <?php endif; ?>
+            <?php
+            $qty = function_exists('formatPozadavekMnozstvi') ? formatPozadavekMnozstvi($row) : '';
+            if ($qty !== '' && $qty !== null): ?>
+                <li><span class="req-sum-k">Množství</span> <?= htmlspecialchars($qty) ?></li>
+            <?php endif; ?>
+            <?php if ($dor !== ''): ?>
+                <li><span class="req-sum-k">Doručení</span> <?= date('j.n.Y', strtotime($dor)) ?></li>
+            <?php endif; ?>
+            <li><span class="req-sum-k">Nabídky</span>
+                <?= count($off_lines) ?>
+                <?php if ($led_n > 0): ?> · <span class="text-warning"><?= (int)$led_n ?> na ledu</span><?php endif; ?>
+                <?php if ($ko_n > 0): ?> · <span class="text-muted"><?= (int)$ko_n ?> KO</span><?php endif; ?>
+            </li>
+        </ul>
+        <?php if ($off_lines): ?>
+            <ul class="req-sum-offers"><?= implode('', array_slice($off_lines, 0, 6)) ?></ul>
+            <?php if (count($off_lines) > 6): ?>
+                <div class="text-muted req-sum-more">+<?= count($off_lines) - 6 ?> další</div>
+            <?php endif; ?>
+        <?php endif; ?>
+        <?php if ($led_notes): ?>
+            <div class="req-sum-led">
+                <div class="req-sum-led-h"><i class="glyphicon glyphicon-pause"></i> Led / odložení</div>
+                <?php foreach ($led_notes as $ln): ?>
+                    <div class="req-sum-led-row"><?= $ln ?></div>
+                <?php endforeach; ?>
+            </div>
+        <?php elseif ($led_n > 0): ?>
+            <div class="req-sum-led">
+                <div class="req-sum-led-h"><i class="glyphicon glyphicon-pause"></i> <?= (int)$led_n ?> nabídek na ledu</div>
+            </div>
+        <?php endif; ?>
+        <?php
+        $note = trim((string)($row['poznamka'] ?? ''));
+        if ($note !== ''):
+            $note_short = mb_strlen($note, 'UTF-8') > 140 ? mb_substr($note, 0, 137, 'UTF-8') . '…' : $note;
+            ?>
+            <div class="req-sum-note"><span class="req-sum-k">Zadání</span> <?= htmlspecialchars($note_short) ?></div>
+        <?php endif; ?>
+    </div>
+    <?php
+    return trim(ob_get_clean());
+}
 ?>

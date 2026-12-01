@@ -1416,6 +1416,54 @@ $(document).ready(function() {
         sysConfirm("Opravdu chcete smazat tento soubor?", function() { $.post('includes/delete_file.php', { id: fileId, file: fileName }, function() { $('#mWF').modal('hide'); safeReload(); }); });
     });
 
+    // --- Hover souhrn u názvu požadavku ---
+    var reqSumHideTimer = null;
+    function ensureReqSummaryFloat() {
+        var $f = $('#req-summary-float');
+        if (!$f.length) {
+            $f = $('<div id="req-summary-float" class="req-summary-pop" role="tooltip"></div>').appendTo('body');
+        }
+        return $f;
+    }
+    function hideReqSummary() {
+        ensureReqSummaryFloat().removeClass('is-open').empty();
+    }
+    function placeReqSummary($anchor) {
+        var $src = $anchor.find('.req-summary-src');
+        if (!$src.length) return;
+        var $f = ensureReqSummaryFloat();
+        $f.html($src.html());
+        $f.addClass('is-open');
+        var rect = $anchor[0].getBoundingClientRect();
+        var pad = 8;
+        var w = $f.outerWidth() || 280;
+        var h = $f.outerHeight() || 120;
+        var left = rect.left;
+        if (left + w > window.innerWidth - pad) left = window.innerWidth - w - pad;
+        if (left < pad) left = pad;
+        var top = rect.bottom + 6;
+        if (top + h > window.innerHeight - pad && rect.top - h - 6 > pad) {
+            top = rect.top - h - 6;
+        }
+        $f.css({ top: Math.round(top) + 'px', left: Math.round(left) + 'px' });
+    }
+    $(document).on('mouseenter', '.req-title-hover', function() {
+        clearTimeout(reqSumHideTimer);
+        placeReqSummary($(this));
+    });
+    $(document).on('mouseleave', '.req-title-hover', function() {
+        reqSumHideTimer = setTimeout(hideReqSummary, 180);
+    });
+    $(document).on('mouseenter', '#req-summary-float', function() {
+        clearTimeout(reqSumHideTimer);
+    });
+    $(document).on('mouseleave', '#req-summary-float', function() {
+        reqSumHideTimer = setTimeout(hideReqSummary, 120);
+    });
+    $(window).on('scroll.reqSummary resize.reqSummary', function() {
+        if ($('#req-summary-float').hasClass('is-open')) hideReqSummary();
+    });
+
     // --- Otevření detailu požadavku ---
     $(document).on('click', '.btn-open-detail', function(e) {
         if ($(e.target).closest('.btn-edit-req, .btn-delete-req, .btn-ping-purchasing, .btn-urge-task, .btn-toggle-priority, .btn-postpone-req, .btn-revive-req, .btn-digest-snooze, .btn-postpone-offer, .btn-revive-offer, .btn-winning-offer, .btn-show-led-offers, .btn-revive-all-offers').length > 0) return;

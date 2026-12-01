@@ -408,24 +408,23 @@ if ($show_kvalita_fronta) {
                                     }
                                     ?>
                                     <?php
-                                    $zad_jmeno = trim((string)($row['zadavatel_jmeno'] ?? ''));
-                                    $zad_role = trim((string)($row['zadavatel_role'] ?? ''));
-                                    $title_parts = [];
-                                    if ($zad_jmeno !== '') {
-                                        $title_parts[] = 'Zadal(a): ' . $zad_jmeno . ($zad_role !== '' ? ' (' . $zad_role . ')' : '');
-                                    }
-                                    $title_parts[] = 'Založeno: ' . date('j.n.Y', $date_created);
-                                    $title_parts[] = 'Požadavek #' . (int)$row['id'];
-                                    $req_title_tip = implode(' · ', $title_parts);
+                                    $req_sum_html = req_card_summary_html(
+                                        $conn,
+                                        $row,
+                                        $history_req[$row['id']] ?? [],
+                                        $history_off
+                                    );
                                     ?>
-                                    <strong class="req-title <?= $status_class ?>" style="pointer-events: none; <?= $aging_style ?>"
-                                            title="<?= htmlspecialchars($req_title_tip) ?>">
-                                        <?= htmlspecialchars($row['surovina_nazev']) ?>
-                                        <span class="text-muted" style="font-weight:normal; font-size: 11px; margin-left: 5px; <?= $aging_style ? 'color:inherit;' : '' ?>">
-                (<?= date('j.n.', $date_created) ?>)
-            </span>
-                                        <?= $aging_icon ?>
-                                    </strong>
+                                    <span class="req-title-hover">
+                                        <strong class="req-title <?= $status_class ?>" style="<?= $aging_style ?>">
+                                            <?= htmlspecialchars($row['surovina_nazev']) ?>
+                                            <span class="text-muted" style="font-weight:normal; font-size: 11px; margin-left: 5px; <?= $aging_style ? 'color:inherit;' : '' ?>">
+                                                (<?= date('j.n.', $date_created) ?>)
+                                            </span>
+                                            <?= $aging_icon ?>
+                                        </strong>
+                                        <span class="req-summary-src" hidden><?= $req_sum_html ?></span>
+                                    </span>
 
                                     <div class="req-actions" style="pointer-events: none;">
                                         <i class="glyphicon <?= ($row['priorita'] == 1) ? 'glyphicon-exclamation-sign text-danger' : 'glyphicon-unchecked text-muted' ?> btn-toggle-priority no-detail-trigger"
