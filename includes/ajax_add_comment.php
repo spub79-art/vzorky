@@ -42,6 +42,11 @@ if ($id_entity > 0 && !empty($text)) {
     // ========================================================
     zapis_do_historie($conn, $id_pozadavek, $id_nabidka, $zaznam_typ, $text);
 
+    include_once(__DIR__ . '/historie_cteni_helpers.php');
+    if ($id_pozadavek > 0 && function_exists('historie_mark_read')) {
+        historie_mark_read($conn, $uid, $id_pozadavek, $id_nabidka);
+    }
+
     // --- START: TELEGRAM NOTIFIKACE ---
     $msg = "";
     $channel = 'vyvoj';

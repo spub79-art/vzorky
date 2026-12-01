@@ -563,12 +563,48 @@ $(document).ready(function() {
         $('#mCancelReqModal').modal('show');
     });
 
+    $(document).on('click', '#btnOcekavaneVzorky', function() {
+        $('#mOcekavaneVzorky').modal('show');
+    });
+
+    $(document).on('change', '.input-doruceni', function(e) {
+        e.stopPropagation();
+        var $inp = $(this);
+        var id = $inp.data('id');
+        var datum = ($inp.val() || '').trim();
+        $.post('includes/ajax_set_doruceni.php', { id: id, datum: datum }, function(res) {
+            if (typeof res === 'string') {
+                try { res = JSON.parse(res); } catch (err) { res = null; }
+            }
+            if (!res || !res.ok) {
+                if (typeof sysAlert === 'function') {
+                    sysAlert((res && res.error) || 'Uložení termínu selhalo.', 'danger');
+                }
+                return;
+            }
+            safeReload({ forceBoard: true });
+        }).fail(function() {
+            if (typeof sysAlert === 'function') sysAlert('Chyba spojení při ukládání termínu.', 'danger');
+        });
+    });
+    $(document).on('click', '.input-doruceni', function(e) {
+        e.stopPropagation();
+    });
+
     // --- Inline komentáře ---
     $(document).on('click', '.btn-inline-comment', function() {
         var btn = $(this), id = btn.data('id'), type = btn.data('type'), urgent = btn.data('urgent') || 0;
         var text = $('.inline-comment-text[data-id="'+id+'"][data-type="'+type+'"]').val().trim();
         if (!text) return;
         btn.prop('disabled', true);
+        var $compose = btn.closest('.chat-flex-container, .kf-chat-compose');
+        var $thread = $compose.prevAll('.hist-thread, .offer-comments-wrapper, .offer-sys-msg-container').first();
+        if (!$thread.length) {
+            $thread = btn.closest('.kf-chat');
+        }
+        if ($thread.length) {
+            markHistoryThreadRead($thread, { skipPost: true });
+        }
         $.post('includes/ajax_add_comment.php', { id_entity: id, typ_entity: type, text: text, is_urgent: urgent }, function(r) {
             if (r.trim() === "OK") safeReload();
             else { if (typeof sysAlert === "function") sysAlert(r, "danger"); else alert(r); btn.prop('disabled', false); }
@@ -1558,6 +1594,42 @@ $(document).ready(function() {
     // =========================================================================
     // AKORDEON ZOOM PRO HISTORII CHATU U NABÍDEK A POŽADAVKŮ
     // =========================================================================
+    function markHistoryThreadRead($thread, opts) {
+        opts = opts || {};
+        if (!$thread || !$thread.length) return;
+        var rid = parseInt($thread.attr('data-req-id') || $thread.data('req-id') || 0, 10);
+        var nid = parseInt($thread.attr('data-offer-id') || $thread.data('offer-id') || 0, 10);
+        if (rid <= 0) {
+            var $btn = $thread.find('.btn-mark-hist-read').first();
+            if ($btn.length) {
+                rid = parseInt($btn.attr('data-req-id') || 0, 10);
+                nid = parseInt($btn.attr('data-offer-id') || 0, 10);
+            }
+        }
+        if (rid <= 0 && $thread.closest('.req-card[data-req-id]').length) {
+            rid = parseInt($thread.closest('.req-card').attr('data-req-id') || 0, 10);
+        }
+        if (rid <= 0) return;
+
+        $thread.removeClass('has-unread').attr('data-unread', '0');
+        $thread.find('> .hist-unread-badge').remove();
+        var $card = $thread.closest('.req-card');
+        if ($card.length && !$card.find('.hist-thread.has-unread').length) {
+            $card.removeClass('has-unread-chat');
+        }
+        var $kf = $thread.closest('.kf-chat');
+        if ($kf.length) {
+            $kf.removeClass('has-unread');
+            $kf.find('.hist-unread-badge').remove();
+        }
+
+        if (opts.skipPost) return;
+        $.post('includes/ajax_mark_history_read.php', {
+            id_pozadavek: rid,
+            id_nabidka: nid
+        });
+    }
+
     // Obsluha kliknutí na box historie (NABÍDKY i POŽADAVKY)
     $(document).on('click', '.offer-comments-wrapper, .offer-sys-msg-container', function(e) {
 
@@ -1567,7 +1639,7 @@ $(document).ready(function() {
         }
 
         // 2. Ochrana tlačítek
-        if ($(e.target).closest('a, button, i, .btn, .chat-del-btn, .history-action-btn').length > 0) {
+        if ($(e.target).closest('a, button, i, .btn, .chat-del-btn, .history-action-btn, .btn-mark-hist-read').length > 0) {
             return;
         }
 
@@ -1580,8 +1652,25 @@ $(document).ready(function() {
         // 4. Rozbalit aktuální
         if (!isExpanded) {
             $this.addClass('is-expanded').css('max-height', '').find('.history-expand-hint').remove();
+            markHistoryThreadRead($this);
         } else {
             refreshHistoryPreviews();
+        }
+    });
+
+    $(document).on('click', '.btn-mark-hist-read', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var $btn = $(this);
+        var $thread = $btn.closest('.hist-thread, .offer-comments-wrapper, .offer-sys-msg-container, .kf-chat');
+        if ($thread.length) {
+            if (!$thread.attr('data-req-id')) {
+                $thread.attr('data-req-id', $btn.attr('data-req-id') || 0);
+                $thread.attr('data-offer-id', $btn.attr('data-offer-id') || 0);
+            }
+            markHistoryThreadRead($thread);
+        } else {
+            markHistoryThreadRead($btn);
         }
     });
 
@@ -1599,6 +1688,15 @@ $(document).ready(function() {
     // =========================================================================
     var KF_VIEW_KEY = 'vzorky_kvalita_view';
 
+    // Ukotvit Fronta/Plachta + Očekávané vzorky do sticky headeru
+    (function pinBoardActionBar() {
+        var $bar = $('#board-action-bar');
+        var $hdr = $('#sticky-header');
+        if ($bar.length && $hdr.length && !$bar.parent().is($hdr)) {
+            $hdr.append($bar);
+        }
+    })();
+
     function kfFocusCol($col) {
         if (!$col || !$col.length) return;
         var $wrap = $col.closest('.kf-bubbles');
@@ -1615,18 +1713,16 @@ $(document).ready(function() {
     function applyKvalitaView(v) {
         var $bar = $('#kvalita-view-bar');
         if (!$bar.length) return;
-        if (v !== 'fronta' && v !== 'fronta_coa' && v !== 'board') v = 'fronta';
+        // Legacy: fronta_coa → fronta (sloučená fronta TDS+COA)
+        if (v === 'fronta_coa') v = 'fronta';
+        if (v !== 'fronta' && v !== 'board') v = 'fronta';
         $bar.find('.kf-view-btn').removeClass('btn-success active').addClass('btn-default');
         $bar.find('.kf-view-btn[data-view="' + v + '"]').removeClass('btn-default').addClass('btn-success active');
-        $('#kvalita-fronta, #kvalita-fronta-coa').hide();
-        $bar.find('.kf-hint-tds, .kf-hint-coa').hide();
+        $('#kvalita-fronta').hide();
+        $bar.find('.kf-hint-fronta').hide();
         if (v === 'fronta') {
             $('#kvalita-fronta').show();
-            $bar.find('.kf-hint-tds').show();
-            $('#board-container').hide();
-        } else if (v === 'fronta_coa') {
-            $('#kvalita-fronta-coa').show();
-            $bar.find('.kf-hint-coa').show();
+            $bar.find('.kf-hint-fronta').show();
             $('#board-container').hide();
         } else {
             $('#board-container').show();
@@ -1656,10 +1752,10 @@ $(document).ready(function() {
         var def = $bar.data('default') || 'fronta';
         var saved = null;
         try { saved = localStorage.getItem(KF_VIEW_KEY); } catch (e) {}
-        var view = (saved === 'fronta' || saved === 'fronta_coa' || saved === 'board') ? saved : def;
+        if (saved === 'fronta_coa') saved = 'fronta';
+        var view = (saved === 'fronta' || saved === 'board') ? saved : def;
         applyKvalitaView(view);
         kfInitOpenRows($('#kvalita-fronta'));
-        kfInitOpenRows($('#kvalita-fronta-coa'));
     };
 
     window.refreshKvalitaFrontaUI();
@@ -1695,17 +1791,25 @@ $(document).ready(function() {
     $(document).on('click', '.kf-chat-toggle', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        $(this).closest('.kf-chat').toggleClass('is-collapsed');
+        var $chat = $(this).closest('.kf-chat');
+        var willOpen = $chat.hasClass('is-collapsed');
+        $chat.toggleClass('is-collapsed');
+        if (willOpen || !$chat.hasClass('is-collapsed')) {
+            if (!$chat.hasClass('is-collapsed') && typeof markHistoryThreadRead === 'function') {
+                markHistoryThreadRead($chat);
+            }
+        }
     });
 
-    $(document).on('click', '#kvalita-fronta .kf-chat-log, #kvalita-fronta .kf-chat-compose, #kvalita-fronta-coa .kf-chat-log, #kvalita-fronta-coa .kf-chat-compose', function(e) {
+    $(document).on('click', '#kvalita-fronta .kf-chat-log, #kvalita-fronta .kf-chat-compose', function(e) {
         e.stopPropagation();
+        var $chat = $(this).closest('.kf-chat.has-unread');
+        if ($chat.length && typeof markHistoryThreadRead === 'function') {
+            markHistoryThreadRead($chat);
+        }
     });
     $(document).on('click', '#kvalita-fronta .btn-inline-comment', function() {
         try { localStorage.setItem(KF_VIEW_KEY, 'fronta'); } catch (err) {}
-    });
-    $(document).on('click', '#kvalita-fronta-coa .btn-inline-comment', function() {
-        try { localStorage.setItem(KF_VIEW_KEY, 'fronta_coa'); } catch (err) {}
     });
 
     function kfApplyStepMode($btn, mode) {
@@ -1800,8 +1904,7 @@ $(document).ready(function() {
         if ($btn.is(':hidden')) return;
         var $row = $btn.closest('.kf-row');
         var pending = collectPendingSteps($row, 'coa');
-        var onFronta = $btn.closest('#kvalita-fronta').length > 0;
-        try { localStorage.setItem(KF_VIEW_KEY, onFronta ? 'fronta' : 'fronta_coa'); } catch (err) {}
+        try { localStorage.setItem(KF_VIEW_KEY, 'fronta'); } catch (err) {}
         openQualityVyhradyModal($btn.data('id'), 0, pending, 'coa');
     });
 
@@ -1812,20 +1915,16 @@ $(document).ready(function() {
         }
     });
 
-    // DOPLNIT / KO z TDS fronty
+    // DOPLNIT / KO z fronty
     $(document).on('click', '#kvalita-fronta .btn-prompt-reason', function() {
         try { localStorage.setItem(KF_VIEW_KEY, 'fronta'); } catch (err) {}
     });
-    $(document).on('click', '#kvalita-fronta-coa .btn-prompt-reason', function() {
-        try { localStorage.setItem(KF_VIEW_KEY, 'fronta_coa'); } catch (err) {}
-    });
 
-    // COA OK (z TDS karty i z Fronty COA — zůstat na aktuální záložce)
+    // COA OK — zůstat na Frontě
     $(document).on('click', '.btn-coa-approve:not([disabled])', function(e) {
         e.preventDefault();
         e.stopPropagation();
         var id = $(this).data('id');
-        var onFronta = $(this).closest('#kvalita-fronta').length > 0;
         var go = function() {
             $.post('includes/ajax_coa_action.php', { id: id, action: 'approve' }, function(res) {
                 if (typeof res === 'string') {
@@ -1837,9 +1936,7 @@ $(document).ready(function() {
                     }
                     return;
                 }
-                try {
-                    localStorage.setItem(KF_VIEW_KEY, onFronta ? 'fronta' : 'fronta_coa');
-                } catch (err) {}
+                try { localStorage.setItem(KF_VIEW_KEY, 'fronta'); } catch (err) {}
                 safeReload({ forceBoard: true });
             }).fail(function() {
                 if (typeof sysAlert === 'function') sysAlert('Chyba spojení při COA OK.', 'danger');
@@ -1857,10 +1954,7 @@ $(document).ready(function() {
         e.preventDefault();
         e.stopPropagation();
         var id = $(this).data('id');
-        var onFronta = $(this).closest('#kvalita-fronta').length > 0;
-        try {
-            localStorage.setItem(KF_VIEW_KEY, onFronta ? 'fronta' : 'fronta_coa');
-        } catch (err) {}
+        try { localStorage.setItem(KF_VIEW_KEY, 'fronta'); } catch (err) {}
         var send = function(note) {
             $.post('includes/ajax_coa_action.php', { id: id, action: 'doplnit', poznamka: note }, function(res) {
                 if (typeof res === 'string') {

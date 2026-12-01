@@ -3,6 +3,7 @@ include_once("db_connect.php");
 include_once("boardFunctions.php");
 include_once("boardOfferRow.php");
 include_once("krabice_helpers.php");
+include_once(__DIR__ . '/historie_cteni_helpers.php');
 
 @mysqli_query($conn, "SET SESSION group_concat_max_len = 10000");
 
@@ -169,18 +170,129 @@ foreach ($pozadavky as $row) {
         if ($p3_active) $f3[] = $row;
     }
 }
+
+$activity_map = historie_last_activity_map($history_req, $history_off);
+historie_sort_column_by_activity($f1, $activity_map);
+historie_sort_column_by_activity($f2, $activity_map);
+historie_sort_column_by_activity($f3, $activity_map);
+
+$hist_cteni = historie_load_cteni($conn, (int)$current_uid, array_keys($pozadavky));
+$hist_unread_req = [];
+$hist_unread_off = [];
+foreach ($history_req as $rid => $rows) {
+    $key = (int)$rid . ':0';
+    $hist_unread_req[(int)$rid] = historie_thread_unread_count($rows, $hist_cteni[$key] ?? null, (int)$current_uid);
+}
+foreach ($history_off as $nid => $rows) {
+    $rid = (int)($rows[0]['id_pozadavek'] ?? 0);
+    $key = $rid . ':' . (int)$nid;
+    $hist_unread_off[(int)$nid] = historie_thread_unread_count($rows, $hist_cteni[$key] ?? null, (int)$current_uid);
+}
 ?>
 
-<div class="row" style="margin-bottom: 15px; padding: 0 15px;">
-    <?php if ($can_nakup): ?>
-        <button id="btnOpenExportModal" class="btn btn-primary btn-sm pull-right" style="font-weight: bold;">
-            <i class="glyphicon glyphicon-list-alt"></i> Generátor "Co sháníme"
-        </button>
-    <?php endif; ?>
+<?php
+$has_doruceni_col = false;
+$doruceni_chk = @mysqli_query($conn, "SHOW COLUMNS FROM pozadavky LIKE 'predpokladane_doruceni'");
+if ($doruceni_chk && mysqli_num_rows($doruceni_chk) > 0) {
+    $has_doruceni_col = true;
+}
+$ocekavane_vzorky = [];
+if ($has_doruceni_col) {
+    foreach ($pozadavky as $pr) {
+        if (empty($pr['predpokladane_doruceni']) || $pr['predpokladane_doruceni'] === '0000-00-00') {
+            continue;
+        }
+        if (in_array((int)$pr['id_status'], [5, 6, 7, 8], true)) {
+            continue;
+        }
+        $ocekavane_vzorky[] = $pr;
+    }
+    usort($ocekavane_vzorky, function ($a, $b) {
+        return strcmp($a['predpokladane_doruceni'], $b['predpokladane_doruceni']);
+    });
+}
+$can_edit_doruceni = !empty($can_nakup) || !empty($is_vyvoj) || !empty($is_adm);
+$show_kvalita_fronta = !empty($is_quality) || !empty($is_adm);
+
+// Fronta kvality — jen připravit data/funkce (shell až po ukotveném baru)
+if ($show_kvalita_fronta) {
+    include __DIR__ . '/listKvalitaFronta.php';
+}
+?>
+<div id="board-action-bar">
+    <div class="board-action-left">
+        <?php if ($show_kvalita_fronta && function_exists('kvalita_render_view_toggle')) {
+            kvalita_render_view_toggle();
+        } ?>
+    </div>
+    <div class="board-action-right">
+        <?php if ($has_doruceni_col): ?>
+            <button type="button" id="btnOcekavaneVzorky" class="btn btn-default btn-sm" style="font-weight:bold;">
+                <i class="glyphicon glyphicon-calendar"></i> Očekávané vzorky
+                <?php if (!empty($ocekavane_vzorky)): ?>
+                    <span class="badge" style="background:#e67e22;"><?= count($ocekavane_vzorky) ?></span>
+                <?php endif; ?>
+            </button>
+        <?php endif; ?>
+        <?php if ($can_nakup): ?>
+            <button id="btnOpenExportModal" class="btn btn-primary btn-sm" style="font-weight: bold;">
+                <i class="glyphicon glyphicon-list-alt"></i> Generátor "Co sháníme"
+            </button>
+        <?php endif; ?>
+    </div>
 </div>
 
-<?php if ($is_quality || $is_adm): ?>
-    <?php include __DIR__ . '/listKvalitaFronta.php'; ?>
+<?php if ($show_kvalita_fronta && function_exists('kvalita_render_shell')) {
+    kvalita_render_shell();
+} ?>
+
+<?php if ($has_doruceni_col): ?>
+<div class="modal fade" id="mOcekavaneVzorky" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content modal-modern">
+            <div class="modal-header modal-header-modern" style="background:#f39c12;color:#fff;">
+                <button type="button" class="close" data-dismiss="modal" style="color:#fff;opacity:.8;">&times;</button>
+                <h4 class="modal-title"><i class="glyphicon glyphicon-calendar"></i> Očekávané vzorky</h4>
+            </div>
+            <div class="modal-body modal-body-modern">
+                <?php if (empty($ocekavane_vzorky)): ?>
+                    <p class="text-muted" style="margin:0;">Žádný požadavek nemá vyplněný termín doručení.</p>
+                <?php else: ?>
+                    <table class="table table-condensed" style="margin:0;font-size:13px;">
+                        <thead>
+                        <tr>
+                            <th>Termín</th>
+                            <th>Surovina</th>
+                            <th></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($ocekavane_vzorky as $ov):
+                            $ov_ts = strtotime($ov['predpokladane_doruceni']);
+                            $ov_overdue = ($ov_ts && $ov_ts < strtotime('today'));
+                            ?>
+                            <tr<?= $ov_overdue ? ' style="background:#fdecea;"' : '' ?>>
+                                <td style="white-space:nowrap;font-weight:bold;<?= $ov_overdue ? 'color:#c0392b;' : '' ?>">
+                                    <?= date('j.n.Y', $ov_ts) ?>
+                                </td>
+                                <td>
+                                    <strong>#<?= (int)$ov['id'] ?></strong>
+                                    <?= htmlspecialchars($ov['surovina_nazev'] ?? '') ?>
+                                </td>
+                                <td class="text-right">
+                                    <button type="button" class="btn btn-xs btn-default btn-open-detail" data-id="<?= (int)$ov['id'] ?>" data-dismiss="modal">
+                                        Detail
+                                    </button>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
 <?php endif; ?>
 
 <div class="row" id="board-container">
@@ -264,6 +376,14 @@ foreach ($pozadavky as $row) {
 
                         $status_class = $is_postponed ? 'is-postponed' : ($is_total_cancel ? 'is-cancelled' : 'is-active');
                         $badge_text_color = getContrastColor($row['color_bg']);
+                        $unread_req = (int)($hist_unread_req[(int)$row['id']] ?? 0);
+                        $unread_card = $unread_req;
+                        foreach ($all_offers_for_this as $pt_u) {
+                            $unread_card += (int)($hist_unread_off[(int)$pt_u['id']] ?? 0);
+                        }
+                        if ($unread_card > 0) {
+                            $card_classes .= ' has-unread-chat';
+                        }
                         ?>
 
                         <div class="<?= $card_classes ?>" data-req-id="<?= $row['id'] ?>" data-req-name="<?= htmlspecialchars(strtolower($row['surovina_nazev'])) ?>" data-urgent="<?= $row['priorita'] ?>" data-nakupci-id="<?= $id_nakupci ?>" style="background-color: <?= $card_bg ?>; border-top-color: <?= $border_top_color ?>;">
@@ -287,7 +407,19 @@ foreach ($pozadavky as $row) {
                                         }
                                     }
                                     ?>
-                                    <strong class="req-title <?= $status_class ?>" style="pointer-events: none; <?= $aging_style ?>">
+                                    <?php
+                                    $zad_jmeno = trim((string)($row['zadavatel_jmeno'] ?? ''));
+                                    $zad_role = trim((string)($row['zadavatel_role'] ?? ''));
+                                    $title_parts = [];
+                                    if ($zad_jmeno !== '') {
+                                        $title_parts[] = 'Zadal(a): ' . $zad_jmeno . ($zad_role !== '' ? ' (' . $zad_role . ')' : '');
+                                    }
+                                    $title_parts[] = 'Založeno: ' . date('j.n.Y', $date_created);
+                                    $title_parts[] = 'Požadavek #' . (int)$row['id'];
+                                    $req_title_tip = implode(' · ', $title_parts);
+                                    ?>
+                                    <strong class="req-title <?= $status_class ?>" style="pointer-events: none; <?= $aging_style ?>"
+                                            title="<?= htmlspecialchars($req_title_tip) ?>">
                                         <?= htmlspecialchars($row['surovina_nazev']) ?>
                                         <span class="text-muted" style="font-weight:normal; font-size: 11px; margin-left: 5px; <?= $aging_style ? 'color:inherit;' : '' ?>">
                 (<?= date('j.n.', $date_created) ?>)
@@ -400,6 +532,23 @@ foreach ($pozadavky as $row) {
                                 if (!empty($row['produkt_urgent']) && (int)$row['produkt_urgent'] === 1) {
                                     $meta_parts[] = '<span class="meta-urg-prod" title="Urgentní kvůli propojenému produktu"><i class="glyphicon glyphicon-flash"></i> z produktu</span>';
                                 }
+                                if ($has_doruceni_col && !$is_total_cancel) {
+                                    $dor = $row['predpokladane_doruceni'] ?? '';
+                                    if ($dor === '0000-00-00') {
+                                        $dor = '';
+                                    }
+                                    if ($can_edit_doruceni) {
+                                        $meta_parts[] = '<span class="meta-doruceni" title="Předpokládané doručení vzorku">'
+                                            . '<i class="glyphicon glyphicon-calendar"></i> '
+                                            . '<input type="date" class="input-doruceni no-detail-trigger" data-id="' . (int)$row['id'] . '" value="'
+                                            . htmlspecialchars($dor) . '" style="max-width:132px;height:22px;font-size:11px;padding:0 4px;border:1px solid #ccc;border-radius:3px;">'
+                                            . '</span>';
+                                    } elseif ($dor !== '') {
+                                        $meta_parts[] = '<span class="meta-doruceni" title="Předpokládané doručení vzorku">'
+                                            . '<i class="glyphicon glyphicon-calendar"></i> ' . date('j.n.Y', strtotime($dor))
+                                            . '</span>';
+                                    }
+                                }
                                 if ($zadane_mnozstvi) {
                                     $meta_parts[] = '<span class="meta-qty" title="Zadání množství"><i class="glyphicon glyphicon-scale"></i> ' . htmlspecialchars($zadane_mnozstvi) . '</span>';
                                 }
@@ -426,12 +575,18 @@ foreach ($pozadavky as $row) {
                                     </div>
                                 <?php endif; ?>
 
-                                <?php if (!empty($history_req[$row['id']])): ?>
-                                    <div class="offer-sys-msg-container">
+                                <?php if (!empty($history_req[$row['id']])):
+                                    $ur = (int)($hist_unread_req[(int)$row['id']] ?? 0);
+                                    ?>
+                                    <div class="offer-sys-msg-container hist-thread<?= $ur > 0 ? ' has-unread' : '' ?>"
+                                         data-req-id="<?= (int)$row['id'] ?>" data-offer-id="0" data-unread="<?= $ur ?>">
+                                        <?= historie_unread_badge_html($ur) ?>
+                                        <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit přečtené"
+                                                data-req-id="<?= (int)$row['id'] ?>" data-offer-id="0">
+                                            <i class="glyphicon glyphicon-eye-open"></i> přečtené
+                                        </button>
                                         <?php
-                                        // ZOBRAZENÍ VŠECH ZÁZNAMŮ (Akordeon Zoom to v CSS schová)
-                                        $current_uid = $_SESSION['uid'] ?? 0;
-                                        foreach($history_req[$row['id']] as $h) {
+                                        foreach ($history_req[$row['id']] as $h) {
                                             renderHistoryRow($h, $is_adm, $current_uid);
                                         }
                                         ?>
@@ -458,6 +613,8 @@ foreach ($pozadavky as $row) {
                                         $sib = nabidka_sibling_counts($row['nabidky_pole'], $p['id']);
                                         $p['_sib_active'] = $sib['active'];
                                         $p['_sib_frozen'] = $sib['frozen'];
+                                        $p['_req_id'] = (int)$row['id'];
+                                        $p['_unread'] = (int)($hist_unread_off[(int)$p['id']] ?? 0);
                                         renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $col['id'], $row['color_bg'], $history_off[$p['id']] ?? []);
                                     endforeach; ?>
                                     <button class="btn btn-sm btn-block btn-warning btn-add-offer btn-search-offer" data-id="<?= $row['id'] ?>">
@@ -472,6 +629,8 @@ foreach ($pozadavky as $row) {
                                         $sib = nabidka_sibling_counts($row['nabidky_pole'], $p['id']);
                                         $p['_sib_active'] = $sib['active'];
                                         $p['_sib_frozen'] = $sib['frozen'];
+                                        $p['_req_id'] = (int)$row['id'];
+                                        $p['_unread'] = (int)($hist_unread_off[(int)$p['id']] ?? 0);
                                         renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $col['id'], $row['color_bg'], $history_off[$p['id']] ?? []);
                                     endforeach; ?>
                                     <?php if ($col['id'] == 3 && !$is_total_cancel): ?>

@@ -7,12 +7,16 @@ include_once(__DIR__ . '/kvalita_fronta_helpers.php');
 include_once(__DIR__ . '/offer_files_ui.php');
 include_once(__DIR__ . '/permissions.php');
 
-$kf_items = kvalita_build_fronta($pozadavky);
-$kf_groups = kvalita_group_fronta($kf_items, $pozadavky);
 $kf_has_col = isset($conn) && kvalita_has_checklist_column($conn);
 $kf_coa_has = isset($conn) && coa_has_columns($conn);
-$kf_coa_items = $kf_coa_has ? coa_build_fronta($pozadavky) : [];
-$kf_coa_groups = $kf_coa_has ? kvalita_group_fronta($kf_coa_items, $pozadavky) : [];
+$kf_items = kvalita_build_unified_fronta($pozadavky, $kf_coa_has);
+$kf_groups = kvalita_group_fronta($kf_items, $pozadavky);
+$kf_coa_n = 0;
+foreach ($kf_items as $__it) {
+    if (($__it['kind'] ?? '') === 'coa') {
+        $kf_coa_n++;
+    }
+}
 $kf_default = 'board';
 if (!empty($is_quality)) {
     $kf_default = 'fronta';
@@ -20,29 +24,38 @@ if (!empty($is_quality)) {
 $kf_can_reclass = function_exists('userCanReclassifyOfferFiles')
     ? userCanReclassifyOfferFiles()
     : (!empty($is_adm) || !empty($is_quality) || !empty($is_vyvoj));
+if (!function_exists('historie_unread_badge_html')) {
+    include_once(__DIR__ . '/historie_cteni_helpers.php');
+}
 $kf_ctx = [
     'history_req' => $history_req ?? [],
     'history_off' => $history_off ?? [],
     'is_adm' => !empty($is_adm),
     'uid' => (int)($current_uid ?? ($_SESSION['uid'] ?? 0)),
     'can_reclassify' => $kf_can_reclass,
-    'kind' => 'tds',
+    'unread_req' => $hist_unread_req ?? [],
+    'unread_off' => $hist_unread_off ?? [],
 ];
-$kf_coa_ctx = $kf_ctx;
-$kf_coa_ctx['kind'] = 'coa';
 
 /**
  * Chat blok ve frontě (požadavek / nabídka) — velké touch pole + historie.
+ * $extra: req_id, unread
  */
-function kvalita_render_chat_block($entity_id, $typ, $title, array $history, $is_adm, $uid, $placeholder) {
+function kvalita_render_chat_block($entity_id, $typ, $title, array $history, $is_adm, $uid, $placeholder, array $extra = []) {
     $entity_id = (int)$entity_id;
     $uid = (int)$uid;
     $cnt = count($history);
+    $unread = (int)($extra['unread'] ?? 0);
+    $req_id = (int)($extra['req_id'] ?? ($typ === 'pozadavek' ? $entity_id : 0));
+    $offer_id = $typ === 'nabidka' ? $entity_id : 0;
     ?>
-    <div class="kf-chat" data-type="<?= htmlspecialchars($typ) ?>" data-id="<?= $entity_id ?>">
+    <div class="kf-chat hist-thread<?= $unread > 0 ? ' has-unread' : '' ?>"
+         data-type="<?= htmlspecialchars($typ) ?>" data-id="<?= $entity_id ?>"
+         data-req-id="<?= $req_id ?>" data-offer-id="<?= $offer_id ?>" data-unread="<?= $unread ?>">
         <button type="button" class="kf-chat-head kf-chat-toggle">
             <i class="glyphicon glyphicon-comment"></i> <?= htmlspecialchars($title) ?>
             <span class="badge"><?= $cnt ?></span>
+            <?= $unread > 0 ? historie_unread_badge_html($unread) : '' ?>
             <i class="glyphicon glyphicon-chevron-down kf-chat-chevron pull-right"></i>
         </button>
         <div class="kf-chat-panel">
@@ -57,6 +70,10 @@ function kvalita_render_chat_block($entity_id, $typ, $title, array $history, $is
                     }
                 endif; ?>
             </div>
+            <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit přečtené"
+                    data-req-id="<?= $req_id ?>" data-offer-id="<?= $offer_id ?>">
+                <i class="glyphicon glyphicon-eye-open"></i> přečtené
+            </button>
             <div class="kf-chat-compose chat-flex-container">
                 <button type="button" class="btn btn-link btn-inline-comment kf-chat-urg"
                         data-id="<?= $entity_id ?>" data-type="<?= htmlspecialchars($typ) ?>" data-urgent="1"
@@ -121,7 +138,8 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
     $sib_i = (int)($it['sibling_index'] ?? 0);
     $multi = $sib_n > 1;
     $actionable = !empty($it['actionable']);
-    $kind = ($ctx['kind'] ?? $it['kind'] ?? 'tds') === 'coa' ? 'coa' : 'tds';
+    // Preferovat kind z položky (unified fronta = TDS i COA v jednom seznamu)
+    $kind = ($it['kind'] ?? $ctx['kind'] ?? 'tds') === 'coa' ? 'coa' : 'tds';
     $badges = kvalita_cert_badges_html($req);
     $hist_req = $ctx['history_req'][$rid] ?? [];
     $hist_off = $ctx['history_off'][$oid] ?? [];
@@ -263,7 +281,11 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
                                 $hist_req,
                                 $is_adm_ctx,
                                 $uid_ctx,
-                                'Napsat k zadání…'
+                                'Napsat k zadání…',
+                                [
+                                    'req_id' => $rid,
+                                    'unread' => (int)(($ctx['unread_req'][$rid] ?? 0)),
+                                ]
                             );
                             kvalita_render_chat_block(
                                 $oid,
@@ -272,7 +294,11 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
                                 $hist_off,
                                 $is_adm_ctx,
                                 $uid_ctx,
-                                'Napsat k nabídce…'
+                                'Napsat k nabídce…',
+                                [
+                                    'req_id' => $rid,
+                                    'unread' => (int)(($ctx['unread_off'][$oid] ?? 0)),
+                                ]
                             );
                             ?>
                         </div>
@@ -327,7 +353,7 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
 
 <?php
 /**
- * Vykreslí seznam skupin fronty (TDS nebo COA).
+ * Vykreslí seznam skupin unified fronty.
  */
 function kvalita_render_fronta_list(array $groups, array $ctx, $empty_msg) {
     if (empty($groups)): ?>
@@ -375,49 +401,60 @@ function kvalita_render_fronta_list(array $groups, array $ctx, $empty_msg) {
 }
 ?>
 
-<div id="kvalita-shell">
-<div id="kvalita-view-bar" class="kf-view-bar" data-default="<?= htmlspecialchars($kf_default) ?>">
-    <div class="kf-view-toggle btn-group" role="group">
-        <button type="button" class="btn btn-sm btn-success kf-view-btn active" data-view="fronta">
-            <i class="glyphicon glyphicon-th-list"></i> Fronta TDS
-            <?php if (count($kf_items) > 0): ?><span class="badge"><?= count($kf_items) ?></span><?php endif; ?>
-        </button>
-        <button type="button" class="btn btn-sm btn-default kf-view-btn" data-view="fronta_coa">
-            <i class="glyphicon glyphicon-flask"></i> Fronta COA
-            <?php if (count($kf_coa_items) > 0): ?><span class="badge"><?= count($kf_coa_items) ?></span><?php endif; ?>
-        </button>
-        <button type="button" class="btn btn-sm btn-default kf-view-btn" data-view="board">
-            <i class="glyphicon glyphicon-th"></i> Plachta
-        </button>
+<?php
+/**
+ * Přepínač Fronta/Plachta — volá se z ukotveného #board-action-bar.
+ */
+if (!function_exists('kvalita_render_view_toggle')) {
+function kvalita_render_view_toggle() {
+    global $kf_items, $kf_groups, $kf_coa_n, $kf_default;
+    $kf_items = $kf_items ?? [];
+    $kf_groups = $kf_groups ?? [];
+    $kf_coa_n = (int)($kf_coa_n ?? 0);
+    $kf_default = $kf_default ?? 'fronta';
+    ?>
+    <div id="kvalita-view-bar" class="kf-view-bar" data-default="<?= htmlspecialchars($kf_default) ?>">
+        <div class="kf-view-toggle btn-group" role="group">
+            <button type="button" class="btn btn-sm btn-success kf-view-btn active" data-view="fronta">
+                <i class="glyphicon glyphicon-th-list"></i> Fronta
+                <?php if (count($kf_items) > 0): ?><span class="badge"><?= count($kf_items) ?></span><?php endif; ?>
+            </button>
+            <button type="button" class="btn btn-sm btn-default kf-view-btn" data-view="board">
+                <i class="glyphicon glyphicon-th"></i> Plachta
+            </button>
+        </div>
+        <span class="kf-view-hint text-muted kf-hint-fronta">
+            <?= count($kf_items) ?> čeká · <?= count($kf_groups) ?> surovin<?php
+            if ($kf_coa_n > 0): ?> · z toho <?= (int)$kf_coa_n ?> COA<?php endif; ?>
+        </span>
     </div>
-    <span class="kf-view-hint text-muted kf-hint-tds">
-        TDS: <?= count($kf_items) ?> · <?= count($kf_groups) ?> surovin
-    </span>
-    <span class="kf-view-hint text-muted kf-hint-coa" style="display:none;">
-        COA: <?= count($kf_coa_items) ?> · <?= count($kf_coa_groups) ?> surovin
-    </span>
-</div>
+    <?php
+}
+}
 
-<?php if (!$kf_has_col): ?>
+/**
+ * Shell fronty (migrace + seznam) — volat až po #board-action-bar.
+ */
+if (!function_exists('kvalita_render_shell')) {
+function kvalita_render_shell() {
+    global $kf_has_col, $kf_coa_has, $kf_groups, $kf_ctx;
+    ?>
+<div id="kvalita-shell">
+<?php if (empty($kf_has_col)): ?>
     <div class="alert alert-warning" id="kvalita-fronta-migration" style="margin:0 15px 10px;">
         Spusťte migraci <code>migrate_kvalita_checklist.sql</code> — checklist TDS se zatím neuloží do DB.
     </div>
 <?php endif; ?>
-<?php if (!$kf_coa_has): ?>
+<?php if (empty($kf_coa_has)): ?>
     <div class="alert alert-warning" id="kvalita-coa-migration" style="margin:0 15px 10px;">
-        Spusťte migraci <code>migrate_coa_checklist.sql</code> — fronta COA zatím neběží.
+        Spusťte migraci <code>migrate_coa_checklist.sql</code> — COA checklist zatím neběží.
     </div>
 <?php endif; ?>
 
-<div id="kvalita-fronta" class="kf-fronta" data-kind="tds" style="display:none;">
-    <?php kvalita_render_fronta_list($kf_groups, $kf_ctx, 'Fronta TDS je prázdná — nic nečeká na KVALITA OK.'); ?>
-</div>
-
-<div id="kvalita-fronta-coa" class="kf-fronta" data-kind="coa" style="display:none;">
-    <?php if (!$kf_coa_has): ?>
-        <div class="alert alert-warning" style="margin:10px 15px;">Migrace COA ještě neproběhla.</div>
-    <?php else:
-        kvalita_render_fronta_list($kf_coa_groups, $kf_coa_ctx, 'Fronta COA je prázdná — nic nečeká na COA OK.');
-    endif; ?>
+<div id="kvalita-fronta" class="kf-fronta" style="display:none;">
+    <?php kvalita_render_fronta_list($kf_groups ?? [], $kf_ctx ?? [], 'Fronta je prázdná — nic nečeká na KVALITA OK ani COA OK.'); ?>
 </div>
 </div><!-- /#kvalita-shell -->
+    <?php
+}
+}

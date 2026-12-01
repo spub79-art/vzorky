@@ -411,6 +411,24 @@ function coa_build_fronta(array $pozadavky) {
     return $items;
 }
 
+/**
+ * Jedna fronta: TDS (stav 12) + COA-only (lab, neschváleno, mimo stav 12).
+ * Bez duplicit — coa_build_fronta vynechává stav 12 (dual checklist na TDS kartě).
+ */
+function kvalita_build_unified_fronta(array $pozadavky, $include_coa = true) {
+    $items = kvalita_build_fronta($pozadavky);
+    if ($include_coa) {
+        $items = array_merge($items, coa_build_fronta($pozadavky));
+    }
+    usort($items, function ($a, $b) {
+        if ($a['score'] !== $b['score']) {
+            return $b['score'] <=> $a['score'];
+        }
+        return ((int)$a['offer']['id']) <=> ((int)$b['offer']['id']);
+    });
+    return $items;
+}
+
 /** Barvy pro sourozenecké nabídky stejné suroviny. */
 function kvalita_offer_color($index) {
     $palette = ['#2980b9', '#8e44ad', '#16a085', '#d35400', '#c0392b', '#2c3e50'];

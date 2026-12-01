@@ -218,6 +218,56 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
     cursor: -webkit-zoom-in !important;
     cursor: zoom-in !important;
 }
+.offer-comments-wrapper.has-unread,
+.offer-sys-msg-container.has-unread {
+    border-color: #f0ad4e !important;
+    background: #fff8eb;
+    box-shadow: inset 3px 0 0 #e67e22;
+}
+.hist-unread-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 2;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: #e67e22;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    pointer-events: none;
+}
+.hist-mark-read-btn {
+    display: none;
+    align-self: flex-end;
+    font-size: 10px !important;
+    padding: 0 4px !important;
+    color: #888 !important;
+    z-index: 3;
+}
+.offer-comments-wrapper.is-expanded .hist-mark-read-btn,
+.offer-sys-msg-container.is-expanded .hist-mark-read-btn,
+.kf-chat:not(.is-collapsed) .hist-mark-read-btn {
+    display: inline-block;
+}
+.req-card.has-unread-chat {
+    box-shadow: 0 0 0 2px rgba(230, 126, 34, 0.35);
+}
+.kf-chat.has-unread .kf-chat-head {
+    background: #fff8eb;
+    border-color: #f0ad4e;
+}
+.kf-chat.has-unread .kf-chat-head .hist-unread-badge {
+    position: static;
+    display: inline-block;
+    margin-left: 6px;
+    vertical-align: middle;
+    pointer-events: none;
+}
 
 /* Krátká diskuze — celá viditelná, bez mlhy a ořezu */
 .offer-comments-wrapper:not(.is-expanded).history-preview-fit,
@@ -1760,12 +1810,42 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 	margin-right: auto;
 	box-sizing: border-box;
 }
+/* Ukotvený řádek: Fronta/Plachta + Očekávané vzorky (přesun do #sticky-header přes JS) */
+#board-action-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 12px;
+	padding: 8px 15px;
+	background: #fff;
+	border-bottom: 1px solid #e0e0e0;
+	box-sizing: border-box;
+}
+#board-action-bar .board-action-left {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+#board-action-bar .board-action-right {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+#sticky-header #board-action-bar {
+	/* už je uvnitř sticky headeru — nescrolluje pryč */
+	position: relative;
+}
 .kf-view-bar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 10px;
-	padding: 0 8px 12px;
+	padding: 0;
 }
 .kf-view-hint { font-size: 12px; }
 .kf-fronta { padding: 0 8px 12px; width: 100%; margin: 0; box-sizing: border-box; }
@@ -2213,7 +2293,8 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 @media (max-width: 767px) {
 	#kvalita-shell { width: 100%; max-width: none; }
 	.kf-fronta { padding: 0 8px 28px; }
-	.kf-view-bar { padding: 0 8px 10px; }
+	.kf-view-bar { padding: 0; }
+	#board-action-bar { padding: 6px 8px; }
 	.kf-progress { width: 56px; }
 	.kf-row-title { font-size: 13px; }
 	/* Mobil: bubliny jako vodorovné chipy nahoře + jedna plná karta */

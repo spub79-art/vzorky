@@ -265,12 +265,23 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                 </div>
             <?php endif; ?>
 
-            <?php if (!empty($history_off)): ?>
-                <div class="offer-comments-wrapper">
+            <?php if (!empty($history_off)):
+                $off_unread = (int)($p['_unread'] ?? 0);
+                $off_req_id = (int)($p['_req_id'] ?? ($history_off[0]['id_pozadavek'] ?? 0));
+                if (!function_exists('historie_unread_badge_html')) {
+                    include_once(__DIR__ . '/historie_cteni_helpers.php');
+                }
+                ?>
+                <div class="offer-comments-wrapper hist-thread<?= $off_unread > 0 ? ' has-unread' : '' ?>"
+                     data-req-id="<?= $off_req_id ?>" data-offer-id="<?= $p_id ?>" data-unread="<?= $off_unread ?>">
+                    <?= historie_unread_badge_html($off_unread) ?>
+                    <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit přečtené"
+                            data-req-id="<?= $off_req_id ?>" data-offer-id="<?= $p_id ?>">
+                        <i class="glyphicon glyphicon-eye-open"></i> přečtené
+                    </button>
                     <?php
-                    // ZOBRAZENÍ VŠECH ZÁZNAMŮ (Akordeon Zoom to v CSS schová)
                     $current_uid = $_SESSION['uid'] ?? 0;
-                    foreach($history_off as $h) {
+                    foreach ($history_off as $h) {
                         renderHistoryRow($h, $is_adm, $current_uid);
                     }
                     ?>
