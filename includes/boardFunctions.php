@@ -145,6 +145,44 @@ function nabidkaFaze3Statusy() {
     return [11, 10, 4];
 }
 
+/** Prošla schválením TDS kvalitou (stav 13+ v pořadí workflow). */
+function nabidkaProslaKvalitouTds($status_id) {
+    return nabidka_workflow_status_rank($status_id) >= 50;
+}
+
+/**
+ * Má nabídka být ve 3. sloupci (Testování)?
+ * Jen po schválení TDS kvalitou — předčasné dorazení před KVALITA OK zůstává ve 2. fázi.
+ *
+ * @param array|int $off_or_status řádek nabídky (preferováno) nebo id_status
+ */
+function nabidkaJeVeFazi3($off_or_status) {
+    if (is_array($off_or_status)) {
+        $off = $off_or_status;
+        $st = (int)($off['id_status'] ?? 0);
+    } else {
+        $off = null;
+        $st = (int)$off_or_status;
+    }
+    if (!in_array($st, nabidkaFaze3Statusy(), true)) {
+        return false;
+    }
+    // Objednáno — jen po NUTRI OK (= po kvalitě)
+    if ($st === 11) {
+        return true;
+    }
+    // 10 / 4: předčasný skok před kvalitou → ne do 3. sloupce
+    if ($off && function_exists('nabidkaMaPredcasneDorazeni') && nabidkaMaPredcasneDorazeni($off)) {
+        $pozn = (string)($off['poznamka_cena'] ?? '');
+        if (preg_match('/\[WF_EARLY_DORAZIL:(\d+)\]/', $pozn, $m)) {
+            return nabidkaProslaKvalitouTds((int)$m[1]);
+        }
+        // Legacy marker bez zdroje — raději ve 2. sloupci (přehlednost pro kvalitu)
+        return false;
+    }
+    return true;
+}
+
 /** Zamítnutá nabídka (KO). Status 8 u nabídky = NUTRI OK — neplést s id_status 8 u požadavku (odloženo). */
 function nabidkaJeZamitnuta($status_id) {
     return in_array((int)$status_id, [5, 7], true);
@@ -522,12 +560,21 @@ function nabidka_out_of_flow(array $p) {
         return null;
     }
 
-    if (nabidkaMaPredcasneDorazeni($p) && in_array($st, [10, 4], true)) {
-        return [
-            'code' => 'dorazil_predcasne',
-            'title' => 'Mimo postup: vzorek v labu předčasně',
-            'hint' => 'Dorazilo dřív, než proběhla všechna schválení / OBJEDNÁNO. Dokončete chybějící kroky — nabídka tu „nemá co dělat“ jako standard.',
-        ];
+    if (nabidkaMaPredcasneDorazeni($p)) {
+        if (!nabidkaProslaKvalitouTds($st) || (in_array($st, [10, 4], true) && !nabidkaJeVeFazi3($p))) {
+            return [
+                'code' => 'dorazil_predcasne',
+                'title' => 'Vzorek fyzicky dorazil — čeká schválení TDS',
+                'hint' => 'Fyzicky je tady, ale do 3. sloupce (testování) patří až po KVALITA OK. Dokončete kontrolu TDS / postup.',
+            ];
+        }
+        if (in_array($st, [10, 4], true)) {
+            return [
+                'code' => 'dorazil_predcasne',
+                'title' => 'Mimo postup: vzorek v labu předčasně',
+                'hint' => 'Dorazilo dřív než OBJEDNÁNO. Dokončete chybějící kroky — nabídka tu „nemá co dělat“ jako standard.',
+            ];
+        }
     }
 
     [$has_spec, $has_lab] = nabidka_parse_file_flags($p['seznam_souboru'] ?? '');
@@ -551,8 +598,10 @@ function nabidka_out_of_flow(array $p) {
 }
 
 /**
- * Označí fyzické dorazení vzorku — vždy posune do 3. sloupce (stav 10).
- * Ze stavu jiného než OBJEDNÁNO (11) = předčasné (mimo postup) + marker [WF_EARLY_DORAZIL].
+ * Označí fyzické dorazení vzorku.
+ * - Z OBJEDNÁNO (11) / už v labu → stav 10 (3. sloupec).
+ * - Před KVALITA OK → jen datum + marker, stav se nemění (zůstává ve 2. sloupci).
+ * - Po kvalitě (13/8), ale dřív než OBJEDNÁNO → stav 10 + early marker (smí do 3. sloupce).
  *
  * @return array{advanced:bool,status:int,early:bool}|false
  */
@@ -573,17 +622,46 @@ function nabidka_mark_vzorek_dorazil($conn, array $row, $datum = null) {
     $already = nabidkaMaVzorekDorazeny($row);
     $already_lab = in_array($st, [10, 4], true);
 
-    // Standard jen z OBJEDNÁNO; cokoliv dřív = mimo postup (ale stejně do sloupce 3).
     $early = !in_array($st, [11, 10, 4], true);
+    $passed_quality = nabidkaProslaKvalitouTds($st);
+    // Před schválením TDS kvalitou: neposouvat do 3. sloupce
+    $keep_status = ($early && !$passed_quality);
+
     $marker = nabidka_early_dorazil_marker();
+    $marker_tagged = '[WF_EARLY_DORAZIL:' . $st . ']';
+    $pozn = (string)($row['poznamka_cena'] ?? '');
     $marker_sql = '';
-    if ($early && strpos((string)($row['poznamka_cena'] ?? ''), $marker) === false) {
-        $marker_esc = mysqli_real_escape_string($conn, "\n" . $marker);
+    if ($early && strpos($pozn, $marker) === false) {
+        $marker_esc = mysqli_real_escape_string($conn, "\n" . $marker_tagged);
         $marker_sql = ", poznamka_cena = CONCAT(IFNULL(poznamka_cena,''), '$marker_esc')";
     }
 
-    if ($already && $already_lab) {
-        return ['advanced' => false, 'status' => $st, 'early' => nabidkaMaPredcasneDorazeni($row)];
+    if ($already && ($already_lab || $keep_status)) {
+        return ['advanced' => false, 'status' => $st, 'early' => nabidkaMaPredcasneDorazeni($row) || $keep_status];
+    }
+
+    if ($keep_status) {
+        $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET
+            vzorek_dorazil = IF(vzorek_dorazil IS NULL OR vzorek_dorazil = '0000-00-00', '$today_sql', vzorek_dorazil),
+            updated_at = NOW()
+            $marker_sql
+            WHERE id = $id");
+        if (!$ok) {
+            return false;
+        }
+        if (!$already) {
+            $d_fmt = date('j.n.Y', strtotime($today));
+            zapis_do_historie(
+                $conn,
+                $req_id,
+                $id,
+                'status',
+                "Vzorek fyzicky dorazil předčasně ($d_fmt) — zůstává ve 2. sloupci do KVALITA OK",
+                (string)$st,
+                (string)$st
+            );
+        }
+        return ['advanced' => true, 'status' => $st, 'early' => true];
     }
 
     $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET

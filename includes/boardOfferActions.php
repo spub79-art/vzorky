@@ -216,7 +216,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
     <?php elseif ($can_mark_dorazil_base && !in_array($p_status_id, [10, 4], true)): ?>
         <button class="btn btn-xs btn-link btn-mark-sample-arrived" data-id="<?= $p_id ?>" data-early="1"
             style="padding:2px 4px;font-size:10px;color:#a94442;"
-            title="Výjimka: skočí do 3. sloupce a označí se jako mimo postup">
+            title="Výjimka: zaznamená fyzické dorazení. Do 3. sloupce až po KVALITA OK (TDS).">
             <i class="glyphicon glyphicon-exclamation-sign"></i> Dorazilo předčasně
         </button>
     <?php elseif (nabidkaMaVzorekDorazeny($p) && !$is_rejected && in_array($p_status_id, [10, 4, 6, 11], true)): ?>

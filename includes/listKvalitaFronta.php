@@ -164,11 +164,22 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
         }
     }
 
+    $req_name_lc = function_exists('mb_strtolower')
+        ? mb_strtolower((string)($req['surovina_nazev'] ?? ''), 'UTF-8')
+        : strtolower((string)($req['surovina_nazev'] ?? ''));
+    $dod_lc = function_exists('mb_strtolower')
+        ? mb_strtolower((string)($off['dodavatel_nazev'] ?? ''), 'UTF-8')
+        : strtolower((string)($off['dodavatel_nazev'] ?? ''));
+    $prio_flag = !empty($it['prio']) ? 1 : 0;
+
     // Sourozenec ještě ne u kvality — jen vizuální placeholder
     if (!$actionable): ?>
         <div class="kf-row kf-row-waiting<?= $multi ? ' kf-row-sibling' : '' ?>"
              data-offer-id="<?= $oid ?>"
              data-req-id="<?= $rid ?>"
+             data-req-name="<?= htmlspecialchars($req_name_lc) ?>"
+             data-dod="<?= htmlspecialchars($dod_lc) ?>"
+             data-urgent="<?= $prio_flag ?>"
              style="border-left: 5px solid <?= htmlspecialchars($color) ?>;">
             <div class="kf-row-head kf-row-head-static">
                 <div class="kf-row-main">
@@ -192,9 +203,12 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
         return;
     endif;
     ?>
-    <div class="kf-row<?= !$multi ? ' is-open' : '' ?><?= !empty($it['prio']) ? ' is-urgent' : '' ?><?= $multi ? ' kf-row-sibling' : '' ?>"
+    <div class="kf-row<?= !$multi ? ' is-open' : '' ?><?= $prio_flag ? ' is-urgent' : '' ?><?= $multi ? ' kf-row-sibling' : '' ?>"
          data-offer-id="<?= $oid ?>"
          data-req-id="<?= $rid ?>"
+         data-req-name="<?= htmlspecialchars($req_name_lc) ?>"
+         data-dod="<?= htmlspecialchars($dod_lc) ?>"
+         data-urgent="<?= $prio_flag ?>"
          data-kind="<?= $kind ?>"
          data-files="<?= htmlspecialchars($off['seznam_souboru'] ?? '') ?>"
          style="border-left: 5px solid <?= htmlspecialchars($color) ?>;">
@@ -367,8 +381,15 @@ function kvalita_render_fronta_list(array $groups, array $ctx, $empty_msg) {
                 $n = count($grp['items']);
                 $sur = htmlspecialchars($req['surovina_nazev'] ?? '—');
                 $badges = kvalita_cert_badges_html($req);
-                if ($n > 1): ?>
-                    <div class="kf-group<?= !empty($grp['prio']) ? ' is-urgent' : '' ?>">
+                if ($n > 1):
+                    $grp_name_lc = function_exists('mb_strtolower')
+                        ? mb_strtolower((string)($req['surovina_nazev'] ?? ''), 'UTF-8')
+                        : strtolower((string)($req['surovina_nazev'] ?? ''));
+                    ?>
+                    <div class="kf-group<?= !empty($grp['prio']) ? ' is-urgent' : '' ?>"
+                         data-req-id="<?= (int)($req['id'] ?? 0) ?>"
+                         data-req-name="<?= htmlspecialchars($grp_name_lc) ?>"
+                         data-urgent="<?= !empty($grp['prio']) ? 1 : 0 ?>">
                         <div class="kf-group-head">
                             <?php if (!empty($grp['prio'])): ?><span class="label label-danger">URG</span><?php endif; ?>
                             <strong class="kf-group-title"><?= $sur ?></strong>

@@ -128,6 +128,9 @@ function applyFilters() {
         }
     });
 
+    // Fronta kvality — stejné hledání / Urgent (KO/Led a K řešení na frontě nedávají smysl: jsou to jen aktivní položky)
+    applyKvalitaFrontaFilters(term, cleanTerm);
+
     $('#btnToggleRejected')
         .html(filters.rejected ? '<i class="glyphicon glyphicon-eye-close"></i> Skrýt' : '<i class="glyphicon glyphicon-eye-open"></i> KO / Led')
         .toggleClass('btn-danger', filters.rejected)
@@ -144,6 +147,48 @@ function applyFilters() {
         .toggleClass('btn-default', !filters.urgent);
 
     refreshHistoryPreviews();
+}
+
+/** Filtrování checklistové Fronty kvality (hledání + urgent). */
+function applyKvalitaFrontaFilters(term, cleanTerm) {
+    var $fronta = $('#kvalita-fronta');
+    if (!$fronta.length || !$fronta.is(':visible')) {
+        // I když je skrytá, připrav viditelnost — po přepnutí na Frontu sedí stav filtrů
+    }
+    if (!$fronta.length) return;
+
+    term = (term !== undefined && term !== null) ? term : filters.search.toLowerCase().trim();
+    cleanTerm = (cleanTerm !== undefined && cleanTerm !== null) ? cleanTerm : term.replace('#', '');
+
+    $fronta.find('.kf-row').each(function() {
+        var $row = $(this);
+        var id = $row.data('req-id') != null ? String($row.data('req-id')) : '';
+        var oid = $row.data('offer-id') != null ? String($row.data('offer-id')) : '';
+        var name = $row.data('req-name') != null ? String($row.data('req-name')) : '';
+        var dod = $row.data('dod') != null ? String($row.data('dod')) : '';
+        var urgent = ($row.data('urgent') == 1) || $row.hasClass('is-urgent');
+
+        var matchesSearch = (term === ''
+            || id.indexOf(cleanTerm) > -1
+            || oid.indexOf(cleanTerm) > -1
+            || name.indexOf(term) > -1
+            || dod.indexOf(term) > -1);
+        var matchesUrgent = (!filters.urgent || urgent);
+        var show = matchesSearch && matchesUrgent;
+
+        var $col = $row.closest('.kf-offer-col');
+        if ($col.length) {
+            $col.toggle(!!show);
+        } else {
+            $row.toggle(!!show);
+        }
+    });
+
+    $fronta.find('.kf-group').each(function() {
+        var $g = $(this);
+        var visibleCols = $g.find('.kf-offer-col:visible').length;
+        $g.toggle(visibleCols > 0);
+    });
 }
 
 function reloadRequestDetailIfOpen(callback) {
@@ -947,7 +992,7 @@ $(document).ready(function() {
         var id = btn.data('id');
         var early = btn.hasClass('btn-link') || btn.data('early') == 1;
         var ask = early
-            ? 'Označit <b>předčasné</b> dorazení?<br><small class="text-muted">Nabídka skočí do 3. sloupce (lab) a bude výrazně označená jako <b>mimo postup</b> — schválení/objednávka mají doběhnout.</small>'
+            ? 'Označit <b>předčasné</b> dorazení?<br><small class="text-muted">Zaznamená se fyzické dorazení. Do <b>3. sloupce</b> (testování) nabídka přijde až po <b>KVALITA OK</b> (TDS) — předtím zůstane ve 2. fázi.</small>'
             : 'Označit, že fyzický vzorek dorazil?';
         sysConfirm(ask, function() {
             btn.prop('disabled', true).html('<i class="glyphicon glyphicon-refresh spinning"></i>');
@@ -1772,11 +1817,13 @@ $(document).ready(function() {
             $('#kvalita-fronta').show();
             $bar.find('.kf-hint-fronta').show();
             $('#board-container').hide();
+            if (typeof applyFilters === 'function') applyFilters();
         } else {
             $('#board-container').show();
             if (typeof refreshHistoryPreviews === 'function') {
                 setTimeout(refreshHistoryPreviews, 50);
             }
+            if (typeof applyFilters === 'function') applyFilters();
         }
         try { localStorage.setItem(KF_VIEW_KEY, v); } catch (e) {}
     }

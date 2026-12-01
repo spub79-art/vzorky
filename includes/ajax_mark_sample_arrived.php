@@ -1,8 +1,8 @@
 <?php
 /**
  * Označení fyzického dorazení vzorku.
- * Vývoj (nebo admin). Vždy → stav 10 (3. sloupec).
- * Před OBJEDNÁNO = mimo postup (marker + výrazný banner).
+ * Vývoj (nebo admin). Do 3. sloupce (stav 10) jen po schválení TDS kvalitou /
+ * z OBJEDNÁNO. Před KVALITA OK jen datum + marker, stav beze změny.
  */
 session_start();
 if (empty($_SESSION['username'])) {

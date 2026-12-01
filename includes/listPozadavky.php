@@ -137,9 +137,11 @@ foreach ($pozadavky as $row) {
             if (!nabidkaJeSkryta($s_id)) {
                 $has_any_active = true;
 
-                if (in_array($s_id, nabidkaFaze3Statusy())) {
+                if (nabidkaJeVeFazi3($pts)) {
                     $p3_active = true; $p3_visible = true;
-                } elseif (in_array($s_id, nabidkaFaze2Statusy())) {
+                } elseif (in_array($s_id, nabidkaFaze2Statusy(), true)
+                    || (in_array($s_id, nabidkaFaze3Statusy(), true) && !nabidkaJeVeFazi3($pts))) {
+                    // 2. fáze včetně předčasného dorazení před KVALITA OK (nesmí do 3. sloupce)
                     $p2_active = true; $p2_visible = true;
                 } else {
                     // bez ceny, cena ke schválení (2) i ostatní výběrové stavy → 1. fáze
@@ -333,9 +335,14 @@ if ($show_kvalita_fronta) {
 
                                     $phase_of_offer = 1;
                                     if (!$is_ko) {
-                                        if (in_array($s_id, nabidkaFaze3Statusy())) $phase_of_offer = 3;
-                                        elseif (in_array($s_id, nabidkaFaze2Statusy())) $phase_of_offer = 2;
-                                        elseif (in_array($s_id, nabidkaFaze1Statusy())) $phase_of_offer = 1;
+                                        if (nabidkaJeVeFazi3($pts)) {
+                                            $phase_of_offer = 3;
+                                        } elseif (in_array($s_id, nabidkaFaze2Statusy(), true)
+                                            || (in_array($s_id, nabidkaFaze3Statusy(), true) && !nabidkaJeVeFazi3($pts))) {
+                                            $phase_of_offer = 2;
+                                        } elseif (in_array($s_id, nabidkaFaze1Statusy(), true)) {
+                                            $phase_of_offer = 1;
+                                        }
                                     }
 
                                     if ($is_total_cancel && $col['id'] == 1) {
