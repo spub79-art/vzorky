@@ -70,9 +70,9 @@ function kvalita_render_chat_block($entity_id, $typ, $title, array $history, $is
                     }
                 endif; ?>
             </div>
-            <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit přečtené"
+            <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit nepřečtené jako přečtené"
                     data-req-id="<?= $req_id ?>" data-offer-id="<?= $offer_id ?>">
-                <i class="glyphicon glyphicon-eye-open"></i> přečtené
+                <i class="glyphicon glyphicon-eye-open"></i> označit přečtené
             </button>
             <div class="kf-chat-compose chat-flex-container">
                 <button type="button" class="btn btn-link btn-inline-comment kf-chat-urg"

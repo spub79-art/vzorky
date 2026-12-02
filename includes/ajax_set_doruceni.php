@@ -1,7 +1,7 @@
 <?php
 /**
- * Nastavení / zrušení předpokládaného doručení vzorku u požadavku.
- * POST: id, datum (YYYY-MM-DD nebo prázdné = smazat)
+ * Nastavení / zrušení předpokládaného doručení vzorku u nabídky.
+ * POST: id (id nabídky), datum (YYYY-MM-DD nebo prázdné = smazat)
  */
 session_start();
 header('Content-Type: application/json; charset=utf-8');
@@ -25,23 +25,31 @@ if (!$can) {
     exit;
 }
 
-$chk = @mysqli_query($conn, "SHOW COLUMNS FROM pozadavky LIKE 'predpokladane_doruceni'");
+$chk = @mysqli_query($conn, "SHOW COLUMNS FROM pozadavky_nabidky LIKE 'predpokladane_doruceni'");
 if (!$chk || mysqli_num_rows($chk) === 0) {
-    echo json_encode(['ok' => false, 'error' => 'Chybí migrace migrate_predpokladane_doruceni.sql']);
+    echo json_encode(['ok' => false, 'error' => 'Chybí migrace migrate_doruceni_na_nabidku.sql']);
     exit;
 }
 
 $id = (int)($_POST['id'] ?? 0);
 $raw = trim((string)($_POST['datum'] ?? ''));
 if ($id <= 0) {
-    echo json_encode(['ok' => false, 'error' => 'Chybí ID.']);
+    echo json_encode(['ok' => false, 'error' => 'Chybí ID nabídky.']);
     exit;
 }
 
+$res = mysqli_query($conn, "SELECT id, id_pozadavek FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
+$row = $res ? mysqli_fetch_assoc($res) : null;
+if (!$row) {
+    echo json_encode(['ok' => false, 'error' => 'Nabídka neexistuje.']);
+    exit;
+}
+$req_id = (int)$row['id_pozadavek'];
+
 if ($raw === '') {
-    $ok = mysqli_query($conn, "UPDATE pozadavky SET predpokladane_doruceni = NULL WHERE id = $id");
+    $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET predpokladane_doruceni = NULL WHERE id = $id");
     if ($ok) {
-        zapis_do_historie($conn, $id, 0, 'komentar', 'Zrušen termín předpokládaného doručení vzorku.');
+        zapis_do_historie($conn, $req_id, $id, 'komentar', 'Zrušen termín předpokládaného doručení vzorku.');
     }
 } else {
     $ts = strtotime($raw);
@@ -50,9 +58,9 @@ if ($raw === '') {
         exit;
     }
     $d = date('Y-m-d', $ts);
-    $ok = mysqli_query($conn, "UPDATE pozadavky SET predpokladane_doruceni = '$d' WHERE id = $id");
+    $ok = mysqli_query($conn, "UPDATE pozadavky_nabidky SET predpokladane_doruceni = '$d' WHERE id = $id");
     if ($ok) {
-        zapis_do_historie($conn, $id, 0, 'komentar', 'Předpokládané doručení vzorku: ' . date('j.n.Y', $ts));
+        zapis_do_historie($conn, $req_id, $id, 'komentar', 'Předpokládané doručení vzorku: ' . date('j.n.Y', $ts));
     }
 }
 

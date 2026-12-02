@@ -134,21 +134,22 @@ foreach ($pozadavky as $row) {
             if (empty($pts['id'])) continue;
 
             $s_id = (int)$pts['id_status'];
-            if (!nabidkaJeSkryta($s_id)) {
-                $has_any_active = true;
+            // KO / led neovlivňují zařazení do sloupců — jinak karta „protéká“ do 1. fáze
+            // vedle aktivní nabídky (např. #66: jedna na ledu + jedna ve 2. fázi).
+            if (nabidkaJeSkryta($s_id)) {
+                continue;
+            }
+            $has_any_active = true;
 
-                if (nabidkaJeVeFazi3($pts)) {
-                    $p3_active = true; $p3_visible = true;
-                } elseif (in_array($s_id, nabidkaFaze2Statusy(), true)
-                    || (in_array($s_id, nabidkaFaze3Statusy(), true) && !nabidkaJeVeFazi3($pts))) {
-                    // 2. fáze včetně předčasného dorazení před KVALITA OK (nesmí do 3. sloupce)
-                    $p2_active = true; $p2_visible = true;
-                } else {
-                    // bez ceny, cena ke schválení (2) i ostatní výběrové stavy → 1. fáze
-                    $p1_active = true; $p1_visible = true;
-                }
+            if (nabidkaJeVeFazi3($pts)) {
+                $p3_active = true; $p3_visible = true;
+            } elseif (in_array($s_id, nabidkaFaze2Statusy(), true)
+                || (in_array($s_id, nabidkaFaze3Statusy(), true) && !nabidkaJeVeFazi3($pts))) {
+                // 2. fáze včetně předčasného dorazení před KVALITA OK (nesmí do 3. sloupce)
+                $p2_active = true; $p2_visible = true;
             } else {
-                $p1_active = true;
+                // bez ceny, cena ke schválení (2) i ostatní výběrové stavy → 1. fáze
+                $p1_active = true; $p1_visible = true;
             }
         }
     }
@@ -159,6 +160,9 @@ foreach ($pozadavky as $row) {
     } else {
         $row['buyer_must_act'] = false;
     }
+
+    // Kam připojit KO/led řádky při zapnutém filtru (nejvyšší aktivní fáze)
+    $row['led_attach_col'] = $p3_visible ? 3 : ($p2_visible ? 2 : 1);
 
     $visible_phases = ($p1_visible ? 1 : 0) + ($p2_visible ? 1 : 0) + ($p3_visible ? 1 : 0);
     $is_spread = ($visible_phases > 1);
@@ -194,26 +198,44 @@ foreach ($history_off as $nid => $rows) {
 
 <?php
 $has_doruceni_col = false;
-$doruceni_chk = @mysqli_query($conn, "SHOW COLUMNS FROM pozadavky LIKE 'predpokladane_doruceni'");
+$doruceni_chk = @mysqli_query($conn, "SHOW COLUMNS FROM pozadavky_nabidky LIKE 'predpokladane_doruceni'");
 if ($doruceni_chk && mysqli_num_rows($doruceni_chk) > 0) {
     $has_doruceni_col = true;
 }
 $ocekavane_vzorky = [];
 if ($has_doruceni_col) {
     foreach ($pozadavky as $pr) {
-        if (empty($pr['predpokladane_doruceni']) || $pr['predpokladane_doruceni'] === '0000-00-00') {
-            continue;
-        }
         if (in_array((int)$pr['id_status'], [5, 6, 7, 8], true)) {
             continue;
         }
-        $ocekavane_vzorky[] = $pr;
+        if (empty($pr['nabidky_pole']) || !is_array($pr['nabidky_pole'])) {
+            continue;
+        }
+        foreach ($pr['nabidky_pole'] as $off) {
+            if (empty($off['id'])) {
+                continue;
+            }
+            $dor = $off['predpokladane_doruceni'] ?? '';
+            if ($dor === '' || $dor === '0000-00-00') {
+                continue;
+            }
+            $st = (int)($off['id_status'] ?? 0);
+            if (function_exists('nabidkaJeSkryta') && nabidkaJeSkryta($st)) {
+                continue;
+            }
+            $ocekavane_vzorky[] = [
+                'req_id' => (int)$pr['id'],
+                'offer_id' => (int)$off['id'],
+                'surovina_nazev' => $pr['surovina_nazev'] ?? '',
+                'dodavatel_nazev' => $off['dodavatel_nazev'] ?? '',
+                'predpokladane_doruceni' => $dor,
+            ];
+        }
     }
     usort($ocekavane_vzorky, function ($a, $b) {
         return strcmp($a['predpokladane_doruceni'], $b['predpokladane_doruceni']);
     });
 }
-$can_edit_doruceni = !empty($can_nakup) || !empty($is_vyvoj) || !empty($is_adm);
 $show_kvalita_fronta = !empty($is_quality) || !empty($is_adm);
 
 // Fronta kvality — jen připravit data/funkce (shell až po ukotveném baru)
@@ -228,6 +250,14 @@ if ($show_kvalita_fronta) {
         } ?>
     </div>
     <div class="board-action-right">
+        <button type="button" id="btnStavBoard" class="btn btn-default btn-sm" style="font-weight:bold;" title="Provozní přehled fází a stavů">
+            <i class="glyphicon glyphicon-stats"></i> Stav
+        </button>
+        <?php if (defined('IS_DEV') && IS_DEV): ?>
+            <button type="button" id="btnWfMapa" class="btn btn-default btn-sm" style="font-weight:bold;" title="Mapa stavů workflow nabídky">
+                <i class="glyphicon glyphicon-road"></i> Mapa
+            </button>
+        <?php endif; ?>
         <?php if ($has_doruceni_col): ?>
             <button type="button" id="btnOcekavaneVzorky" class="btn btn-default btn-sm" style="font-weight:bold;">
                 <i class="glyphicon glyphicon-calendar"></i> Očekávané vzorky
@@ -244,6 +274,40 @@ if ($show_kvalita_fronta) {
     </div>
 </div>
 
+<div class="modal fade" id="mStavBoard" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content modal-modern">
+            <div class="modal-header modal-header-modern" style="background:#34495e;color:#fff;">
+                <button type="button" class="close" data-dismiss="modal" style="color:#fff;opacity:.8;">&times;</button>
+                <h4 class="modal-title"><i class="glyphicon glyphicon-stats"></i> Stav nástěnky</h4>
+            </div>
+            <div class="modal-body modal-body-modern" id="mStavBoardBody">
+                <p class="text-muted" style="margin:0;">Načítám…</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php if (defined('IS_DEV') && IS_DEV):
+    if (!function_exists('board_wf_mapa_render_legend')) {
+        include_once __DIR__ . '/board_wf_mapa_helpers.php';
+    }
+    ?>
+<div class="modal fade" id="mWfMapa" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-1400 wf-mapa-dialog" role="document">
+        <div class="modal-content modal-modern">
+            <div class="modal-header modal-header-modern" style="background:#6f42c1;color:#fff;">
+                <button type="button" class="close" data-dismiss="modal" style="color:#fff;opacity:.8;">&times;</button>
+                <h4 class="modal-title"><i class="glyphicon glyphicon-road"></i> Mapa stavů nabídky</h4>
+            </div>
+            <div class="modal-body modal-body-modern" id="mWfMapaBody">
+                <?= board_wf_mapa_render_legend() ?>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <?php if ($show_kvalita_fronta && function_exists('kvalita_render_shell')) {
     kvalita_render_shell();
 } ?>
@@ -258,13 +322,13 @@ if ($show_kvalita_fronta) {
             </div>
             <div class="modal-body modal-body-modern">
                 <?php if (empty($ocekavane_vzorky)): ?>
-                    <p class="text-muted" style="margin:0;">Žádný požadavek nemá vyplněný termín doručení.</p>
+                    <p class="text-muted" style="margin:0;">Žádná nabídka nemá vyplněný termín doručení.</p>
                 <?php else: ?>
                     <table class="table table-condensed" style="margin:0;font-size:13px;">
                         <thead>
                         <tr>
                             <th>Termín</th>
-                            <th>Surovina</th>
+                            <th>Surovina / dodavatel</th>
                             <th></th>
                         </tr>
                         </thead>
@@ -278,11 +342,15 @@ if ($show_kvalita_fronta) {
                                     <?= date('j.n.Y', $ov_ts) ?>
                                 </td>
                                 <td>
-                                    <strong>#<?= (int)$ov['id'] ?></strong>
+                                    <strong>#<?= (int)$ov['req_id'] ?></strong>
                                     <?= htmlspecialchars($ov['surovina_nazev'] ?? '') ?>
+                                    <div class="text-muted" style="font-size:11px;">
+                                        nabídka #<?= (int)$ov['offer_id'] ?>
+                                        · <?= htmlspecialchars($ov['dodavatel_nazev'] ?? '') ?>
+                                    </div>
                                 </td>
                                 <td class="text-right">
-                                    <button type="button" class="btn btn-xs btn-default btn-open-detail" data-id="<?= (int)$ov['id'] ?>" data-dismiss="modal">
+                                    <button type="button" class="btn btn-xs btn-default btn-open-detail" data-id="<?= (int)$ov['req_id'] ?>" data-dismiss="modal">
                                         Detail
                                     </button>
                                 </td>
@@ -328,21 +396,23 @@ if ($show_kvalita_fronta) {
                         $all_offers_for_this = [];
 
                         if (!empty($row['nabidky_pole'])) {
+                            $led_attach = (int)($row['led_attach_col'] ?? 1);
                             foreach($row['nabidky_pole'] as $pts) {
                                 if (!empty($pts['id'])) {
                                     $s_id = (int)$pts['id_status'];
                                     $is_ko = nabidkaJeSkryta($s_id);
 
                                     $phase_of_offer = 1;
-                                    if (!$is_ko) {
-                                        if (nabidkaJeVeFazi3($pts)) {
-                                            $phase_of_offer = 3;
-                                        } elseif (in_array($s_id, nabidkaFaze2Statusy(), true)
-                                            || (in_array($s_id, nabidkaFaze3Statusy(), true) && !nabidkaJeVeFazi3($pts))) {
-                                            $phase_of_offer = 2;
-                                        } elseif (in_array($s_id, nabidkaFaze1Statusy(), true)) {
-                                            $phase_of_offer = 1;
-                                        }
+                                    if ($is_ko) {
+                                        // Led/KO drží u karty v aktivním sloupci, ne ve fiktivní 1. fázi
+                                        $phase_of_offer = $led_attach;
+                                    } elseif (nabidkaJeVeFazi3($pts)) {
+                                        $phase_of_offer = 3;
+                                    } elseif (in_array($s_id, nabidkaFaze2Statusy(), true)
+                                        || (in_array($s_id, nabidkaFaze3Statusy(), true) && !nabidkaJeVeFazi3($pts))) {
+                                        $phase_of_offer = 2;
+                                    } elseif (in_array($s_id, nabidkaFaze1Statusy(), true)) {
+                                        $phase_of_offer = 1;
                                     }
 
                                     if ($is_total_cancel && $col['id'] == 1) {
@@ -374,11 +444,14 @@ if ($show_kvalita_fronta) {
 
                         $border_top_color = $is_total_cancel ? '#ccc' : ($is_grey ? '#d1d5da' : $row['color_bg']);
 
-                        $all_ko = (!empty($all_offers_for_this));
-                        foreach ($all_offers_for_this as $pt) { if (!nabidkaJeSkryta((int)$pt['id_status'])) $all_ko = false; }
+                        // offer-rejected = schování za filtr KO/Led. Jen když je k ledu/KO CELÝ požadavek.
+                        // Když nákup odloží poslední nabídku, požadavek zůstává aktivní (buyer_must_act).
                         $card_classes = "req-card " . ($is_urgent ? 'req-card-urgent needs-my-action ' : '');
-                        if ($is_total_cancel || ($col['id'] == 1 && $all_ko && !$is_urgent && empty($all_offers_for_this) == false)) {
+                        if ($is_total_cancel) {
                             $card_classes .= ' offer-rejected';
+                        } elseif (!empty($row['buyer_must_act']) && $col['id'] == 1 && !$is_urgent) {
+                            // Vývoj / ostatní: karta zůstane vidět jako „čeká na novou nabídku“
+                            $card_classes .= ' needs-new-offer';
                         }
 
                         $status_class = $is_postponed ? 'is-postponed' : ($is_total_cancel ? 'is-cancelled' : 'is-active');
@@ -538,23 +611,6 @@ if ($show_kvalita_fronta) {
                                 if (!empty($row['produkt_urgent']) && (int)$row['produkt_urgent'] === 1) {
                                     $meta_parts[] = '<span class="meta-urg-prod" title="Urgentní kvůli propojenému produktu"><i class="glyphicon glyphicon-flash"></i> z produktu</span>';
                                 }
-                                if ($has_doruceni_col && !$is_total_cancel) {
-                                    $dor = $row['predpokladane_doruceni'] ?? '';
-                                    if ($dor === '0000-00-00') {
-                                        $dor = '';
-                                    }
-                                    if ($can_edit_doruceni) {
-                                        $meta_parts[] = '<span class="meta-doruceni" title="Předpokládané doručení vzorku">'
-                                            . '<i class="glyphicon glyphicon-calendar"></i> '
-                                            . '<input type="date" class="input-doruceni no-detail-trigger" data-id="' . (int)$row['id'] . '" value="'
-                                            . htmlspecialchars($dor) . '" style="max-width:132px;height:22px;font-size:11px;padding:0 4px;border:1px solid #ccc;border-radius:3px;">'
-                                            . '</span>';
-                                    } elseif ($dor !== '') {
-                                        $meta_parts[] = '<span class="meta-doruceni" title="Předpokládané doručení vzorku">'
-                                            . '<i class="glyphicon glyphicon-calendar"></i> ' . date('j.n.Y', strtotime($dor))
-                                            . '</span>';
-                                    }
-                                }
                                 if ($zadane_mnozstvi) {
                                     $meta_parts[] = '<span class="meta-qty" title="Zadání množství"><i class="glyphicon glyphicon-scale"></i> ' . htmlspecialchars($zadane_mnozstvi) . '</span>';
                                 }
@@ -586,11 +642,13 @@ if ($show_kvalita_fronta) {
                                     ?>
                                     <div class="offer-sys-msg-container hist-thread<?= $ur > 0 ? ' has-unread' : '' ?>"
                                          data-req-id="<?= (int)$row['id'] ?>" data-offer-id="0" data-unread="<?= $ur ?>">
-                                        <?= historie_unread_badge_html($ur) ?>
-                                        <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit přečtené"
-                                                data-req-id="<?= (int)$row['id'] ?>" data-offer-id="0">
-                                            <i class="glyphicon glyphicon-eye-open"></i> přečtené
-                                        </button>
+                                        <div class="hist-thread-tools">
+                                            <?= historie_unread_badge_html($ur) ?>
+                                            <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit nepřečtené jako přečtené"
+                                                    data-req-id="<?= (int)$row['id'] ?>" data-offer-id="0">
+                                                <i class="glyphicon glyphicon-eye-open"></i> označit přečtené
+                                            </button>
+                                        </div>
                                         <?php
                                         foreach ($history_req[$row['id']] as $h) {
                                             renderHistoryRow($h, $is_adm, $current_uid);
@@ -626,6 +684,19 @@ if ($show_kvalita_fronta) {
                                     <button class="btn btn-sm btn-block btn-warning btn-add-offer btn-search-offer" data-id="<?= $row['id'] ?>">
                                         <i class="glyphicon glyphicon-search"></i> DOHLEDAT DODAVATELE
                                     </button>
+                                <?php elseif (!empty($row['buyer_must_act']) && $col['id'] == 1): ?>
+                                    <div class="req-empty-msg is-active" style="background: rgba(255,255,255,0.7);">
+                                        <?php if (!empty($row['req_nab_led'])): ?>
+                                            Nabídky jsou na ledu — požadavek zůstává aktivní. Doplňte novou nabídku, nebo odledujte.
+                                        <?php else: ?>
+                                            Všechny nabídky ukončeny — požadavek zůstává aktivní. Čeká se na novou nabídku…
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if ($can_nakup): ?>
+                                        <button class="btn btn-sm btn-block btn-warning btn-add-offer btn-search-offer" data-id="<?= $row['id'] ?>">
+                                            <i class="glyphicon glyphicon-search"></i> DOHLEDAT DODAVATELE
+                                        </button>
+                                    <?php endif; ?>
                                 <?php elseif (empty($all_offers_for_this) && $col['id'] == 1): ?>
                                     <div class="req-empty-msg <?= $status_class ?>" style="background: rgba(255,255,255,0.7);">
                                         <?= $is_postponed ? 'Požadavek je odložen (Čeká se na lepší časy).' : ($is_total_cancel ? 'Požadavek byl zrušen.' : 'Čeká se na vložení nabídky...') ?>

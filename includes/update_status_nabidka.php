@@ -217,7 +217,20 @@ if ($id > 0) {
         }
     }
 
-    // Zápis kódů IS při finálním schválení
+    // Fáze v technologicke_testy: 2 = kuchyň / TEST 1, 3 = výroba / TEST 2
+    if ((int)$status === STATUS_TEST1_OK) {
+        $check = mysqli_query($conn, "SELECT id FROM technologicke_testy WHERE id_nabidka = $id");
+        if ($check && mysqli_num_rows($check) == 0) {
+            mysqli_query($conn, "INSERT INTO technologicke_testy (id_nabidka, faze) VALUES ($id, 2)");
+        } else {
+            mysqli_query($conn, "UPDATE technologicke_testy SET faze = 2 WHERE id_nabidka = $id");
+        }
+    }
+    if ((int)$status === 6) {
+        mysqli_query($conn, "UPDATE technologicke_testy SET faze = 3 WHERE id_nabidka = $id");
+    }
+
+    // Zápis kódů IS při finálním schválení (TEST 2 OK)
     if (intval($status) == 6 && $id_surovina > 0) {
         mysqli_query($conn, "UPDATE suroviny SET skupzbo = '$skupzbo', regcis = '$regcis' WHERE id = $id_surovina");
     }
@@ -225,8 +238,8 @@ if ($id > 0) {
     // Synchronizace hlavního statusu požadavku
     $new_main_status = null;
     if (in_array((int)$status, nabidkaFaze2Statusy())) $new_main_status = 3;
-    elseif (in_array((int)$status, nabidkaFaze3Statusy())) $new_main_status = 10;
-    elseif ((int)$status == 6) $new_main_status = 6; // TEST OK → požadavek do archivu (hotovo)
+    elseif (in_array((int)$status, nabidkaFaze3Statusy())) $new_main_status = 10; // vč. TEST 1 OK — nearchivovat
+    elseif ((int)$status == 6) $new_main_status = 6; // TEST 2 OK → požadavek do archivu
 
     if ($new_main_status !== null && $id_pozadavek) {
         $ok_main = mysqli_query($conn, "UPDATE pozadavky SET id_status = $new_main_status WHERE id = $id_pozadavek");
@@ -235,7 +248,7 @@ if ($id > 0) {
             die('Chyba DB při uzavření požadavku: ' . mysqli_error($conn));
         }
         if ((int)$status === 6) {
-            zapis_do_historie($conn, $id_pozadavek, $id, 'status', 'Požadavek uzavřen (TEST OK) — přesun do archivu', '', '6');
+            zapis_do_historie($conn, $id_pozadavek, $id, 'status', 'Požadavek uzavřen (TEST 2 OK) — přesun do archivu', '', '6');
         }
     }
 

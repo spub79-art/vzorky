@@ -7,6 +7,10 @@ if (!defined('STATUS_NABIDKA_BEZ_CENY')) {
 if (!defined('STATUS_NABIDKA_ODLOZENO')) {
     define('STATUS_NABIDKA_ODLOZENO', 15);
 }
+/** Malý / 1. technologický test OK — zůstává ve 3. fázi (nearchivuje). */
+if (!defined('STATUS_TEST1_OK')) {
+    define('STATUS_TEST1_OK', 16);
+}
 
 /**
  * Statusy nabídky v 1. fázi (výběr / cena).
@@ -140,9 +144,9 @@ function nabidkaFaze2Statusy() {
     return [3, 8, 9, 12, 13];
 }
 
-/** Statusy nabídky ve 3. fázi (vzorek / lab) — včetně „Objednáno“ čekajícího na Dorazilo. */
+/** Statusy nabídky ve 3. fázi (vzorek / lab) — včetně „Objednáno“ čekajícího na Dorazilo a TEST 1 OK. */
 function nabidkaFaze3Statusy() {
-    return [11, 10, 4];
+    return [11, 10, 4, STATUS_TEST1_OK];
 }
 
 /** Prošla schválením TDS kvalitou (stav 13+ v pořadí workflow). */
@@ -503,6 +507,7 @@ function nabidka_workflow_status_rank($st) {
         11 => 70,
         10 => 80,
         4 => 80,
+        STATUS_TEST1_OK => 90,
         6 => 100,
     ];
     return $map[(int)$st] ?? 0;
@@ -578,19 +583,19 @@ function nabidka_out_of_flow(array $p) {
     }
 
     [$has_spec, $has_lab] = nabidka_parse_file_flags($p['seznam_souboru'] ?? '');
-    if (!$has_lab && in_array($st, [10, 4], true)) {
+    if (!$has_lab && in_array($st, [10, 4, STATUS_TEST1_OK], true)) {
         return [
             'code' => 'lab_bez_coa',
             'title' => 'V labu chybí COA',
-            'hint' => 'Bez COA (a šarže) nelze korektně uzavřít technologický test.',
+            'hint' => 'COA (+ šarže) je doporučené před TEST 2 OK. TEST 1 OK (malý test) jde i bez COA.',
         ];
     }
     $coa_ok = array_key_exists('coa_schvaleno', $p) ? !empty($p['coa_schvaleno']) : true;
-    if ($has_lab && !$coa_ok && in_array($st, [10, 4, 11], true)) {
+    if ($has_lab && !$coa_ok && in_array($st, [10, 4, 11, STATUS_TEST1_OK], true)) {
         return [
             'code' => 'coa_ceka_kvalitu',
             'title' => 'COA čeká na schválení kvality',
-            'hint' => 'Dokument je nahraný — kvalita musí dát COA OK, než půjde vzorek do výroby.',
+            'hint' => 'Dokument je nahraný — ideálně COA OK od kvality. TEST OK jde i bez schválení (s vědomím rizika).',
         ];
     }
 
@@ -1184,9 +1189,15 @@ function req_card_summary_html($conn, array $row, array $hist_req = [], array $h
         if (function_exists('nabidkaJeZamitnuta') && nabidkaJeZamitnuta($st)) {
             $ko_n++;
         }
+        $off_dor = trim((string)($off['predpokladane_doruceni'] ?? ''));
+        if ($off_dor === '0000-00-00') {
+            $off_dor = '';
+        }
         $off_lines[] = '<li><b>' . htmlspecialchars($dod) . '</b> '
             . '<span class="text-muted">#' . (int)$off['id'] . '</span> '
-            . $st_html . '</li>';
+            . $st_html
+            . ($off_dor !== '' ? ' · <span class="text-muted">dor. ' . date('j.n.Y', strtotime($off_dor)) . '</span>' : '')
+            . '</li>';
     }
 
     // Poslední zmínky o ledu / odložení z historie
@@ -1220,9 +1231,22 @@ function req_card_summary_html($conn, array $row, array $hist_req = [], array $h
         }
     }
 
-    $dor = trim((string)($row['predpokladane_doruceni'] ?? ''));
-    if ($dor === '0000-00-00') {
-        $dor = '';
+    $dor = '';
+    foreach ($offers as $off) {
+        if (empty($off['id'])) {
+            continue;
+        }
+        $st = (int)($off['id_status'] ?? 0);
+        if (function_exists('nabidkaJeSkryta') && nabidkaJeSkryta($st)) {
+            continue;
+        }
+        $cand = trim((string)($off['predpokladane_doruceni'] ?? ''));
+        if ($cand === '' || $cand === '0000-00-00') {
+            continue;
+        }
+        if ($dor === '' || strcmp($cand, $dor) < 0) {
+            $dor = $cand;
+        }
     }
 
     ob_start();
@@ -1263,7 +1287,7 @@ function req_card_summary_html($conn, array $row, array $hist_req = [], array $h
                 <li><span class="req-sum-k">Množství</span> <?= htmlspecialchars($qty) ?></li>
             <?php endif; ?>
             <?php if ($dor !== ''): ?>
-                <li><span class="req-sum-k">Doručení</span> <?= date('j.n.Y', strtotime($dor)) ?></li>
+                <li><span class="req-sum-k">Dor. nejdřív</span> <?= date('j.n.Y', strtotime($dor)) ?></li>
             <?php endif; ?>
             <li><span class="req-sum-k">Nabídky</span>
                 <?= count($off_lines) ?>

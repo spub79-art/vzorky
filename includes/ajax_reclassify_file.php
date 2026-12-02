@@ -105,6 +105,11 @@ if ($old_type === 'spec' || $old_type === 'lab') {
 }
 zapis_do_historie($conn, (int)$off['id_pozadavek'], $id_nabidka, 'soubor', $msg, $old_type, $new_type);
 
+// Po překlasifikaci na TDS ve stavu CENA OK → fronta kvality
+if ($new_type === 'spec' && function_exists('nabidka_auto_predani_kvalite_po_tds')) {
+    nabidka_auto_predani_kvalite_po_tds($conn, $id_nabidka);
+}
+
 @file_put_contents(__DIR__ . '/last_change.txt', time());
 @file_put_contents('last_change.txt', time());
 

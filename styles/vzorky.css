@@ -303,11 +303,24 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
     background: #fff8eb;
     box-shadow: inset 3px 0 0 #e67e22;
 }
+/* Horní lišta vlákna: badge + „přečtené“ vedle sebe (nikdy přes sebe) */
+.hist-thread-tools {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+    order: -1;
+    margin: 0 0 4px;
+    min-height: 0;
+}
+.hist-thread-tools:empty {
+    display: none;
+}
 .hist-unread-badge {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    z-index: 2;
+    position: static;
+    flex: 0 0 auto;
     min-width: 18px;
     height: 18px;
     padding: 0 5px;
@@ -322,16 +335,22 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 }
 .hist-mark-read-btn {
     display: none;
-    align-self: flex-end;
+    flex: 0 0 auto;
     font-size: 10px !important;
     padding: 0 4px !important;
     color: #888 !important;
-    z-index: 3;
+    line-height: 18px !important;
 }
-.offer-comments-wrapper.is-expanded .hist-mark-read-btn,
-.offer-sys-msg-container.is-expanded .hist-mark-read-btn,
-.kf-chat:not(.is-collapsed) .hist-mark-read-btn {
+/* Akce „označit přečtené“ jen když jsou nepřečtené + vlákno rozbalené (nebo Fronta) */
+.offer-comments-wrapper.has-unread.is-expanded .hist-mark-read-btn,
+.offer-sys-msg-container.has-unread.is-expanded .hist-mark-read-btn,
+.kf-chat.has-unread:not(.is-collapsed) .hist-mark-read-btn {
     display: inline-block;
+}
+/* Collapsed + unread: jen badge vpravo nahoře v tools řádku */
+.offer-comments-wrapper.has-unread:not(.is-expanded) .hist-thread-tools,
+.offer-sys-msg-container.has-unread:not(.is-expanded) .hist-thread-tools {
+    margin-bottom: 2px;
 }
 .req-card.has-unread-chat {
     box-shadow: 0 0 0 2px rgba(230, 126, 34, 0.35);
@@ -2407,4 +2426,454 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 	.kf-bubbles .kf-offer-col.is-focus .kf-row {
 		border-radius: 10px;
 	}
+}
+
+/* ========== Stav nástěnky (provozní modal) ========== */
+.stav-board-meta { margin: 0 0 12px; font-size: 12px; }
+.stav-board-section { margin-bottom: 18px; }
+.stav-board-section h5 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #555;
+}
+.stav-board-phases {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.stav-board-phase {
+    flex: 1 1 120px;
+    background: #f5f7fa;
+    border: 1px solid #e1e5ea;
+    border-radius: 6px;
+    padding: 12px 10px;
+    text-align: center;
+}
+.stav-board-phase.is-empty {
+    background: #fff8eb;
+    border-color: #f0ad4e;
+}
+.stav-board-phase-n {
+    display: block;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #2c3e50;
+}
+.stav-board-phase.is-empty .stav-board-phase-n { color: #e67e22; }
+.stav-board-phase-l {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    color: #777;
+}
+.stav-board-hint { margin: 8px 0 0; font-size: 12px; }
+.stav-board-table { margin: 0; font-size: 12px; }
+.stav-board-table th { border-top: 0 !important; }
+.stav-board-notes { margin: 0; padding-left: 18px; font-size: 13px; }
+.stav-board-notes li { margin-bottom: 6px; }
+.stav-board-mini { margin-top: 4px; font-size: 12px; padding-left: 4px; }
+.stav-board-mini > div { margin-bottom: 2px; }
+
+/* ========== Mapa workflow — 3 sloupce fází + boční odbočky ========== */
+.wf-mapa-dialog.modal-dialog,
+.modal-dialog.wf-mapa-dialog {
+    width: 96vw !important;
+    max-width: 1700px !important;
+    margin: 10px auto !important;
+}
+.wf-mapa-dialog .modal-body {
+    max-height: calc(100vh - 90px);
+    overflow-y: auto;
+    overflow-x: auto;
+}
+.wf-mapa-intro {
+    margin: 0 0 10px;
+    font-size: 12px;
+}
+.wf-mapa-legend-depts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.wf-mapa-legend-hint {
+    font-size: 11px;
+    margin-left: 6px;
+}
+.wf-mapa-dept-pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+}
+.wf-mapa-cols {
+    display: grid;
+    grid-template-columns: minmax(300px, 1.05fr) 128px minmax(320px, 1.2fr) 128px minmax(300px, 1.15fr);
+    align-items: stretch;
+    gap: 0;
+    margin-bottom: 14px;
+    min-width: 1140px;
+}
+.wf-mapa-coa-note {
+    margin: 8px 0 2px;
+    padding: 8px 10px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: #5c4a1f;
+    background: #fff8eb;
+    border: 1px solid #f0ad4e;
+    border-radius: 6px;
+}
+.wf-mapa-col {
+    min-width: 0;
+    border-radius: 12px;
+    border: 1px solid #e1e5ea;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+/* Fáze = neutrální šedá/béžová (nesmí kolidovat s barvami oddělení) */
+.wf-col-1 { background: #f3f4f6; border-color: #c5cad3; }
+.wf-col-2 { background: #f5f3f0; border-color: #d4cfc7; }
+.wf-col-3 { background: #f1f3f2; border-color: #c8d0cc; }
+.wf-mapa-col-head {
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid rgba(0,0,0,0.06);
+    border-left: 4px solid #6b7280;
+    text-align: left;
+}
+.wf-col-1 .wf-mapa-col-head { background: #e5e7eb; border-left-color: #6b7280; }
+.wf-col-2 .wf-mapa-col-head { background: #ebe6e0; border-left-color: #9a8b78; }
+.wf-col-3 .wf-mapa-col-head { background: #e4e9e6; border-left-color: #5f6f68; }
+.wf-mapa-legend-phases {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: -4px 0 12px;
+}
+.wf-mapa-phase-swatch {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 4px;
+    border: 1px solid #c5cad3;
+    color: #374151;
+}
+.wf-phase-swatch-1 { background: #e5e7eb; border-color: #6b7280; }
+.wf-phase-swatch-2 { background: #ebe6e0; border-color: #9a8b78; }
+.wf-phase-swatch-3 { background: #e4e9e6; border-color: #5f6f68; }
+.wf-mapa-col-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #2c3e50;
+}
+.wf-mapa-col-sub {
+    font-size: 11px;
+    color: #666;
+    margin-top: 2px;
+}
+.wf-mapa-col-body {
+    padding: 12px 10px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    flex: 1;
+}
+.wf-mapa-col-bridge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    padding: 8px 6px 28px;
+    text-align: center;
+    color: #555;
+    align-self: stretch;
+}
+.wf-mapa-col-bridge.wf-bridge-1 {
+    /* CENA OK je dole ve 1. fázi → šipka dolů ke vstupu TDS */
+    justify-content: flex-end;
+    padding-bottom: 36px;
+}
+.wf-mapa-col-bridge.wf-bridge-2 {
+    /* OBJEDNÁNO dole → DORAZILO nahoře ve 3. — šipka uprostřed-dole */
+    justify-content: flex-end;
+    padding-bottom: 36px;
+}
+.wf-mapa-bridge-from,
+.wf-mapa-bridge-to {
+    font-size: 11px;
+    font-weight: 700;
+    color: #2c3e50;
+    line-height: 1.25;
+    max-width: 110px;
+}
+.wf-mapa-bridge-arrow {
+    font-size: 22px;
+    font-weight: 700;
+    color: #6f42c1;
+    line-height: 1;
+}
+.wf-mapa-bridge-act {
+    font-size: 11px;
+    font-weight: 700;
+    color: #6f42c1;
+    background: #f3eef9;
+    border: 1px solid #d2b4de;
+    border-radius: 12px;
+    padding: 3px 8px;
+    line-height: 1.25;
+    max-width: 110px;
+}
+.wf-mapa-bridge-who {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #888;
+}
+.wf-mapa-step-exit-wrap .wf-mapa-step,
+.wf-mapa-step-entry-wrap .wf-mapa-step {
+    box-shadow: 0 0 0 1px rgba(111, 66, 193, 0.18);
+}
+.wf-mapa-step-exit-hint,
+.wf-mapa-step-entry-hint {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6f42c1;
+    margin-top: 4px;
+    text-align: right;
+}
+.wf-mapa-step-entry-hint {
+    margin: 0 0 4px;
+    text-align: left;
+}
+/* dvě cesty vedle sebe + návratová šipka z pravé na levou */
+.wf-mapa-parallel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-items: stretch;
+}
+.wf-mapa-lane {
+    min-width: 0;
+    padding: 8px;
+    border-radius: 8px;
+    background: #fff;
+    border: 1px solid #d5d9de;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.wf-lane-main {
+    border-color: #b8c0c8;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.02);
+}
+.wf-lane-alt {
+    border-style: dashed;
+    background: #fafbfc;
+}
+.wf-mapa-lane-head {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #4b5563;
+}
+.wf-lane-alt .wf-mapa-lane-head { color: #6b7280; }
+.wf-mapa-rejoin {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 2px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #f3eef9;
+    border: 1px solid #d2b4de;
+}
+.wf-mapa-rejoin-arrow {
+    font-size: 18px;
+    font-weight: 700;
+    color: #6f42c1;
+    line-height: 1;
+}
+.wf-mapa-rejoin-txt {
+    font-size: 11px;
+    color: #5b2c6f;
+    line-height: 1.35;
+    font-weight: 600;
+}
+.wf-mapa-step {
+    background: #fff;
+    border: 1px solid #dce0e5;
+    border-left-width: 4px;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+}
+.wf-mapa-step.is-current,
+.wf-mapa-branch.is-current {
+    box-shadow: 0 0 0 2px rgba(111, 66, 193, 0.35);
+}
+.wf-mapa-who-nakup { border-left-color: #337ab7; }
+.wf-mapa-who-vyvoj { border-left-color: #8e44ad; }
+.wf-mapa-who-kvalita { border-left-color: #27ae60; }
+.wf-mapa-who-lab { border-left-color: #e67e22; }
+.wf-mapa-who-none { border-left-color: #95a5a6; }
+.wf-mapa-dept-pill.wf-mapa-who-nakup { background: #eaf3fb; border-color: #337ab7; color: #265a87; }
+.wf-mapa-dept-pill.wf-mapa-who-vyvoj { background: #f5eef8; border-color: #8e44ad; color: #6c3483; }
+.wf-mapa-dept-pill.wf-mapa-who-kvalita { background: #eaf7ef; border-color: #27ae60; color: #1e8449; }
+.wf-mapa-dept-pill.wf-mapa-who-lab { background: #fef5eb; border-color: #e67e22; color: #b9770e; }
+.wf-mapa-step-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 3px;
+}
+.wf-mapa-st {
+    font-weight: 700;
+    font-family: Consolas, Monaco, monospace;
+    color: #333;
+}
+.wf-mapa-st-soft {
+    font-weight: 600;
+    color: #888;
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+}
+.wf-mapa-dept {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: rgba(0,0,0,0.05);
+    color: #444;
+    white-space: nowrap;
+}
+.wf-mapa-who-nakup .wf-mapa-dept { background: #eaf3fb; color: #265a87; }
+.wf-mapa-who-vyvoj .wf-mapa-dept { background: #f5eef8; color: #6c3483; }
+.wf-mapa-who-kvalita .wf-mapa-dept { background: #eaf7ef; color: #1e8449; }
+.wf-mapa-who-lab .wf-mapa-dept { background: #fef5eb; color: #b9770e; }
+.wf-mapa-label { font-weight: 700; color: #2c3e50; margin-bottom: 2px; white-space: normal; }
+.wf-mapa-action { color: #555; line-height: 1.4; font-size: 12px; }
+.wf-mapa-v-arrow {
+    text-align: center;
+    color: #999;
+    font-size: 14px;
+    line-height: 1.2;
+    padding: 2px 0;
+}
+/* Stavy mimo tři fáze (led / KO) */
+.wf-mapa-out {
+    margin: 4px 0 12px;
+    padding: 10px 12px;
+    background: #f4f6f8;
+    border: 1px solid #d5d9de;
+    border-radius: 8px;
+}
+.wf-mapa-out-head {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #666;
+    margin-bottom: 2px;
+}
+.wf-mapa-out-hint {
+    font-size: 11px;
+    margin-bottom: 8px;
+}
+.wf-mapa-out-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.wf-mapa-out-card {
+    flex: 1 1 180px;
+    max-width: 280px;
+}
+.wf-mapa-out-led .wf-mapa-step {
+    background: #eef1f4;
+    border-color: #cfd6dd;
+}
+.wf-mapa-out-ko .wf-mapa-step {
+    background: #fdf2f2;
+    border-color: #ebccd1;
+    border-left-color: #d9534f;
+}
+.wf-mapa-note-box {
+    background: #fff8eb;
+    border: 1px solid #f0ad4e;
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: 12px;
+}
+.wf-mapa-next {
+    margin: 8px 0 12px;
+    padding: 8px 10px;
+    background: #f9f5fc;
+    border: 1px dashed #c39bd3;
+    border-radius: 4px;
+}
+.wf-mapa-next-head {
+    font-size: 12px;
+    font-weight: 700;
+    color: #6f42c1;
+    margin-bottom: 4px;
+}
+.wf-mapa-next-hint {
+    margin: 0 0 6px;
+    font-size: 12px;
+    color: #555;
+}
+.wf-mapa-next-list {
+    margin: 0 0 8px;
+    padding-left: 18px;
+    font-size: 12px;
+}
+.wf-mapa-next-list li.is-now {
+    font-weight: 700;
+    color: #6f42c1;
+}
+.wf-mapa-next-act {
+    font-weight: 400;
+    color: #777;
+    font-size: 11px;
+}
+@media (max-width: 1100px) {
+    .wf-mapa-cols {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 10px;
+    }
+    .wf-mapa-col-bridge {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        padding: 10px 8px;
+        gap: 6px 10px;
+    }
+    .wf-mapa-bridge-from,
+    .wf-mapa-bridge-to,
+    .wf-mapa-bridge-act { max-width: none; }
+    .wf-mapa-bridge-arrow { transform: rotate(90deg); }
+    .wf-mapa-parallel { grid-template-columns: 1fr; }
 }

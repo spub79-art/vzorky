@@ -11,7 +11,7 @@ $sql = "SELECT tt.*, pn.sarze, s.nazev as surovina, d.nazev as dodavatel, pn.id 
         JOIN suroviny s ON p.id_surovina = s.id
         JOIN dodavatele d ON pn.id_dodavatel = d.id
         LEFT JOIN technologicke_testy tt ON tt.id_nabidka = pn.id
-        WHERE pn.id_status IN (10, 4)
+        WHERE pn.id_status IN (10, 4, 16)
         ORDER BY s.nazev ASC, pn.datum_poptavky DESC";
 $res = mysqli_query($conn, $sql);
 

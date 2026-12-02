@@ -70,7 +70,8 @@ function renderOfferActionButtons(array $p, array $ctx) {
             $needs_action = true;
         }
     } elseif ($is_quality) {
-        if ($p_status_id == 12 && $has_spec) $needs_action = true;
+        // 12 = fronta; 3+TDS = uvízlé předání (auto neskoklo) — kvalita musí moct řešit
+        if ($has_spec && ($p_status_id == 12 || $p_status_id == 3)) $needs_action = true;
         if ($has_lab && array_key_exists('coa_schvaleno', $p) && empty($p['coa_schvaleno'])
             && !in_array($p_status_id, [5, 6, 7], true)) {
             $needs_action = true;
@@ -116,7 +117,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
         <?php endif; ?>
     <?php endif; ?>
 
-    <?php if (in_array($p_status_id, [10, 4]) && ($is_vyvoj || $is_adm)): ?>
+    <?php if (in_array($p_status_id, [10, 4, STATUS_TEST1_OK], true) && ($is_vyvoj || $is_adm)): ?>
         <?php if (!$is_frozen && !$is_rejected): ?>
         <button class="<?= $btn ?> btn-default btn-postpone-offer" data-id="<?= $p_id ?>"
             title="Alternativa nejde do testu — schovat k ledu">
@@ -125,12 +126,26 @@ function renderOfferActionButtons(array $p, array $ctx) {
         <?php endif; ?>
         <?php
         $coa_ok = array_key_exists('coa_schvaleno', $p) ? !empty($p['coa_schvaleno']) : true;
-        if ($has_lab && $coa_ok): ?>
-            <button class="<?= $btn ?> btn-success btn-wf-direct" data-id="<?= $p_id ?>" data-status="6">TEST OK</button>
-        <?php elseif ($has_lab && !$coa_ok): ?>
-            <button class="<?= $btn ?> btn-default" title="COA čeká na schválení kvalitou (COA OK)" disabled style="color:#999;">Čeká COA OK</button>
-        <?php else: ?>
-            <button class="<?= $btn ?> btn-default" title="Nelze schválit do výroby bez COA" disabled style="color:#999;">DODAT COA</button>
+        $coa_warn = (!$has_lab || !$coa_ok) ? '1' : '0';
+        ?>
+        <?php if (in_array($p_status_id, [10, 4], true)): ?>
+            <button class="<?= $btn ?> btn-info btn-wf-direct"
+                data-id="<?= $p_id ?>" data-status="<?= STATUS_TEST1_OK ?>" data-label="TEST 1 OK"
+                title="Malý / 1. test OK — zůstane ve 3. fázi (COA není povinné)">TEST 1 OK</button>
+        <?php endif; ?>
+        <button class="<?= $btn ?> btn-success btn-wf-direct"
+            data-id="<?= $p_id ?>" data-status="6" data-coa-warn="<?= $coa_warn ?>" data-label="TEST 2 OK"
+            title="<?= $coa_warn === '1'
+                ? 'Finální TEST 2 OK — COA chybí / bez COA OK (varování)'
+                : 'Finální TEST 2 OK — uzavře požadavek' ?>">TEST 2 OK</button>
+        <?php if (!$has_lab): ?>
+            <span class="text-muted" style="font-size:10px;display:block;line-height:1.25;margin:2px 0 4px;">
+                COA chybí — u <strong>TEST 1 OK</strong> volitelné; u <strong>TEST 2 OK</strong> doporučené.
+            </span>
+        <?php elseif (!$coa_ok): ?>
+            <span class="text-muted" style="font-size:10px;display:block;line-height:1.25;margin:2px 0 4px;">
+                COA nahrané, čeká na <strong>COA OK</strong> od kvality.
+            </span>
         <?php endif; ?>
         <button class="<?= $btn ?> btn-danger btn-prompt-reason" data-id="<?= $p_id ?>" data-status="7">TEST KO</button>
     <?php endif; ?>
@@ -163,7 +178,16 @@ function renderOfferActionButtons(array $p, array $ctx) {
         </div>
     <?php endif; ?>
 
-    <?php if ($p_status_id == 12 && ($is_quality || $is_adm) && $has_spec): ?>
+    <?php
+    // Kvalita: stav 12, nebo uvízlé CENA OK (3) s nahraným TDS (auto-předání neskoklo)
+    $quality_reviewable = ($is_quality || $is_adm) && $has_spec
+        && ($p_status_id == 12 || $p_status_id == 3);
+    if ($quality_reviewable): ?>
+        <?php if ($p_status_id == 3): ?>
+        <div class="text-warning" style="font-size:9px; margin:2px 0; line-height:1.3;">
+            TDS nahráno, ale nabídka ještě není ve frontě kvality (stav CENA OK) — můžete schválit / zamítnout přímo.
+        </div>
+        <?php endif; ?>
         <button class="<?= $btn ?> btn-success btn-quality-approve" data-id="<?= $p_id ?>" data-status="13" data-sarze="<?= htmlspecialchars($p_sarze) ?>">KVALITA OK</button>
         <button class="<?= $btn ?> btn-warning btn-quality-vyhrady-board" data-id="<?= $p_id ?>" data-status="13">S výhradami</button>
         <div style="display:flex; gap:2px; flex-wrap:wrap;"><button class="btn btn-xs btn-warning btn-prompt-reason" data-id="<?= $p_id ?>" data-status="9" style="flex:1;">DOPLNIT</button><button class="btn btn-xs btn-danger btn-prompt-reason" data-id="<?= $p_id ?>" data-status="7" style="flex:1;">KO</button></div>

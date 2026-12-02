@@ -56,7 +56,7 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
         if ($filter_phase == 2 && ((in_array($p_status_id, [3]) && !$has_spec) || in_array($p_status_id, [9, 8]))) $needs_action = true;
         if (!$has_lab && in_array($p_status_id, [12, 13, 10, 4, 8, 11])) $needs_action = true;
     } elseif ($is_quality) {
-        if ($p_status_id == 12 && $has_spec) $needs_action = true;
+        if ($has_spec && ($p_status_id == 12 || $p_status_id == 3)) $needs_action = true;
         if ($has_lab && array_key_exists('coa_schvaleno', $p) && empty($p['coa_schvaleno'])
             && !in_array($p_status_id, [5, 6, 7], true)) {
             $needs_action = true;
@@ -143,6 +143,23 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                     $off_lhuta = (int)($p['dodaci_lhuta_dny'] ?? 0);
                     if ($off_lhuta > 0) {
                         echo render_lhuta_badge($off_lhuta, 'md');
+                    }
+                    $has_doruceni_field = array_key_exists('predpokladane_doruceni', $p);
+                    $can_edit_doruceni = $has_doruceni_field && ($can_nakup || $is_vyvoj || $is_adm) && !$is_rejected && !$is_frozen;
+                    $dor = trim((string)($p['predpokladane_doruceni'] ?? ''));
+                    if ($dor === '0000-00-00') {
+                        $dor = '';
+                    }
+                    if ($can_edit_doruceni) {
+                        echo '<span class="offer-doruceni" title="Předpokládané doručení vzorku této nabídky" style="margin-left:6px;white-space:nowrap;">'
+                            . '<i class="glyphicon glyphicon-calendar text-muted"></i> '
+                            . '<input type="date" class="input-doruceni no-detail-trigger" data-id="' . $p_id . '" value="'
+                            . htmlspecialchars($dor) . '" style="max-width:132px;height:22px;font-size:11px;padding:0 4px;border:1px solid #ccc;border-radius:3px;">'
+                            . '</span>';
+                    } elseif ($has_doruceni_field && $dor !== '' && !$is_rejected && !$is_frozen) {
+                        echo '<span class="offer-doruceni text-muted" title="Předpokládané doručení vzorku" style="margin-left:6px;font-size:11px;">'
+                            . '<i class="glyphicon glyphicon-calendar"></i> ' . date('j.n.Y', strtotime($dor))
+                            . '</span>';
                     }
                     ?>
                     <div class="offer-files-row">
@@ -233,6 +250,7 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                     case 12: echo '<span class="text-primary"><i class="glyphicon glyphicon-search"></i> Kvalita: Kontrola TDS</span>'; break;
                     case 13: echo '<span class="text-primary"><i class="glyphicon glyphicon-apple"></i> Vývoj: Kontrola nutričních hodnot</span>'; break;
                     case 10: case 4: echo '<b style="color:#2980b9;"><i class="glyphicon glyphicon-flask"></i> TECHNOLOGICKÝ TEST</b>'; break;
+                    case STATUS_TEST1_OK: echo '<b style="color:#1abc9c;"><i class="glyphicon glyphicon-ok"></i> TEST 1 OK — čeká 2. test / COA</b>'; break;
                     case 2:
                         if (function_exists('wf_delegace_is_active') && wf_delegace_is_active($p)) {
                             echo '<span class="text-info"><i class="glyphicon glyphicon-share-alt"></i> Odbočka — řeší ' . htmlspecialchars(wf_delegace_dept_label($p['wf_delegace_komu'])) . '</span>';
@@ -260,8 +278,8 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
             <?php endif; ?>
 
             <?php if (!$has_lab && in_array($p_status_id, [8, 11, 10, 4]) && !($oof_preview && ($oof_preview['code'] ?? '') === 'lab_bez_coa')): ?>
-                <div class="offer-alert">
-                    <i class="glyphicon glyphicon-alert"></i> CHYBÍ COA (Nutné k testu!)
+                <div class="offer-alert" style="background:#fcf8e3;border-color:#faebcc;color:#8a6d3b;">
+                    <i class="glyphicon glyphicon-info-sign"></i> Chybí COA — u malého testu volitelné, k výrobnímu doporučené
                 </div>
             <?php endif; ?>
 
@@ -274,11 +292,13 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                 ?>
                 <div class="offer-comments-wrapper hist-thread<?= $off_unread > 0 ? ' has-unread' : '' ?>"
                      data-req-id="<?= $off_req_id ?>" data-offer-id="<?= $p_id ?>" data-unread="<?= $off_unread ?>">
-                    <?= historie_unread_badge_html($off_unread) ?>
-                    <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit přečtené"
-                            data-req-id="<?= $off_req_id ?>" data-offer-id="<?= $p_id ?>">
-                        <i class="glyphicon glyphicon-eye-open"></i> přečtené
-                    </button>
+                    <div class="hist-thread-tools">
+                        <?= historie_unread_badge_html($off_unread) ?>
+                        <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit nepřečtené jako přečtené"
+                                data-req-id="<?= $off_req_id ?>" data-offer-id="<?= $p_id ?>">
+                            <i class="glyphicon glyphicon-eye-open"></i> označit přečtené
+                        </button>
+                    </div>
                     <?php
                     $current_uid = $_SESSION['uid'] ?? 0;
                     foreach ($history_off as $h) {

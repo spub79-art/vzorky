@@ -450,7 +450,9 @@ function kvalita_offer_is_sibling_candidate(array $off) {
 }
 
 /**
- * Sestaví flat položky fronty (stav 12 + TDS = k řešení).
+ * Sestaví flat položky fronty:
+ * - stav 12 + TDS
+ * - uvízlé CENA OK (3) + TDS (auto-předání neskoklo — ať je kvalita stejně vidí)
  */
 function kvalita_build_fronta(array $pozadavky) {
     $items = [];
@@ -460,13 +462,18 @@ function kvalita_build_fronta(array $pozadavky) {
         }
         foreach ($req['nabidky_pole'] as $off) {
             $st = (int)($off['id_status'] ?? 0);
-            if ($st !== 12) {
+            if ($st !== 12 && $st !== 3) {
                 continue;
             }
             [$has_spec] = function_exists('nabidka_parse_file_flags')
                 ? nabidka_parse_file_flags($off['seznam_souboru'] ?? '')
                 : [strpos((string)($off['seznam_souboru'] ?? ''), '~spec') !== false];
             if (!$has_spec) {
+                continue;
+            }
+            // Stav 3 bez schválené ceny vývojem nepatří kvalitě
+            if ($st === 3 && function_exists('nabidkaMaCenuSchvalenouVyvojem')
+                && !nabidkaMaCenuSchvalenouVyvojem($off['pozadovane_mnozstvi'] ?? '')) {
                 continue;
             }
 
@@ -524,6 +531,8 @@ function kvalita_build_sibling_placeholder(array $req, array $off) {
 
     if ($st === 12 && $has_spec) {
         $why = 'U kvality';
+    } elseif ($st === 3 && $has_spec) {
+        $why = 'TDS nahráno — čeká předání / kontrolu kvality';
     } elseif (!$has_spec) {
         $why = 'Čeká na nahrání TDS (pak automaticky kvalitě)';
     } elseif ($st === 3) {

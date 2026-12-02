@@ -152,27 +152,32 @@ function applyFilters() {
 /** Filtrování checklistové Fronty kvality (hledání + urgent). */
 function applyKvalitaFrontaFilters(term, cleanTerm) {
     var $fronta = $('#kvalita-fronta');
-    if (!$fronta.length || !$fronta.is(':visible')) {
-        // I když je skrytá, připrav viditelnost — po přepnutí na Frontu sedí stav filtrů
-    }
     if (!$fronta.length) return;
 
     term = (term !== undefined && term !== null) ? term : filters.search.toLowerCase().trim();
-    cleanTerm = (cleanTerm !== undefined && cleanTerm !== null) ? cleanTerm : term.replace('#', '');
+    cleanTerm = (cleanTerm !== undefined && cleanTerm !== null) ? cleanTerm : term.replace(/#/g, '');
+
+    // attr() — jQuery .data() u data-req-name spolehlivě nefunguje (camelCase)
+    function kfAttr($el, name) {
+        var v = $el.attr(name);
+        return v != null ? String(v).toLowerCase() : '';
+    }
 
     $fronta.find('.kf-row').each(function() {
         var $row = $(this);
-        var id = $row.data('req-id') != null ? String($row.data('req-id')) : '';
-        var oid = $row.data('offer-id') != null ? String($row.data('offer-id')) : '';
-        var name = $row.data('req-name') != null ? String($row.data('req-name')) : '';
-        var dod = $row.data('dod') != null ? String($row.data('dod')) : '';
-        var urgent = ($row.data('urgent') == 1) || $row.hasClass('is-urgent');
+        var id = kfAttr($row, 'data-req-id');
+        var oid = kfAttr($row, 'data-offer-id');
+        var name = kfAttr($row, 'data-req-name');
+        var dod = kfAttr($row, 'data-dod');
+        var titleTxt = ($row.find('.kf-row-title').text() || '').toLowerCase();
+        var urgent = kfAttr($row, 'data-urgent') === '1' || $row.hasClass('is-urgent');
 
         var matchesSearch = (term === ''
-            || id.indexOf(cleanTerm) > -1
-            || oid.indexOf(cleanTerm) > -1
-            || name.indexOf(term) > -1
-            || dod.indexOf(term) > -1);
+            || (cleanTerm !== '' && id.indexOf(cleanTerm) > -1)
+            || (cleanTerm !== '' && oid.indexOf(cleanTerm) > -1)
+            || (name && name.indexOf(term) > -1)
+            || (dod && dod.indexOf(term) > -1)
+            || (titleTxt && titleTxt.indexOf(term) > -1));
         var matchesUrgent = (!filters.urgent || urgent);
         var show = matchesSearch && matchesUrgent;
 
@@ -186,7 +191,20 @@ function applyKvalitaFrontaFilters(term, cleanTerm) {
 
     $fronta.find('.kf-group').each(function() {
         var $g = $(this);
-        var visibleCols = $g.find('.kf-offer-col:visible').length;
+        var visibleCols = $g.find('.kf-offer-col').filter(function() {
+            return $(this).css('display') !== 'none';
+        }).length;
+        // Skupina sedí i podle názvu suroviny (když jsou všechny col skryté kvůli dodavateli)
+        if (visibleCols === 0 && term !== '') {
+            var gName = kfAttr($g, 'data-req-name');
+            var gId = kfAttr($g, 'data-req-id');
+            var gMatch = (gName && gName.indexOf(term) > -1)
+                || (cleanTerm !== '' && gId.indexOf(cleanTerm) > -1);
+            if (gMatch) {
+                $g.find('.kf-offer-col').show();
+                visibleCols = $g.find('.kf-offer-col').length;
+            }
+        }
         $g.toggle(visibleCols > 0);
     });
 }
@@ -610,6 +628,144 @@ $(document).ready(function() {
 
     $(document).on('click', '#btnOcekavaneVzorky', function() {
         $('#mOcekavaneVzorky').modal('show');
+    });
+
+    function stavBoardEsc(s) {
+        return $('<div/>').text(s == null ? '' : String(s)).html();
+    }
+    function stavBoardFmtWhen(iso) {
+        if (!iso) return '—';
+        var d = new Date(String(iso).replace(' ', 'T'));
+        if (isNaN(d.getTime())) return stavBoardEsc(iso);
+        return d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear();
+    }
+    function stavBoardReqLink(reqId, label) {
+        return '<a href="#" class="btn-open-detail" data-id="' + parseInt(reqId, 10) + '" data-dismiss="modal">'
+            + stavBoardEsc(label || ('#' + reqId)) + '</a>';
+    }
+    function renderStavBoard(data) {
+        var ph = data.phases || {};
+        var f3warn = (parseInt(ph['3'], 10) || 0) === 0;
+        var html = '';
+        html += '<div class="stav-board">';
+        html += '<p class="stav-board-meta text-muted">Stav k ' + stavBoardEsc(data.generated_at || '')
+            + ' · aktivní nabídky: <strong>' + (ph.total || 0) + '</strong></p>';
+
+        html += '<div class="stav-board-section"><h5>Fáze teď</h5>';
+        html += '<div class="stav-board-phases">';
+        html += '<div class="stav-board-phase"><span class="stav-board-phase-n">' + (ph['1'] || 0) + '</span><span class="stav-board-phase-l">1. Výběr</span></div>';
+        html += '<div class="stav-board-phase"><span class="stav-board-phase-n">' + (ph['2'] || 0) + '</span><span class="stav-board-phase-l">2. Dokumenty</span></div>';
+        html += '<div class="stav-board-phase' + (f3warn ? ' is-empty' : '') + '"><span class="stav-board-phase-n">' + (ph['3'] || 0) + '</span><span class="stav-board-phase-l">3. Testování</span></div>';
+        html += '</div>';
+        if (f3warn) {
+            html += '<p class="stav-board-hint text-warning"><i class="glyphicon glyphicon-info-sign"></i> 3. fáze je prázdná — patří sem až OBJEDNÁNO / DORAZILO (ne samotné KVALITA OK).</p>';
+        }
+        html += '</div>';
+
+        html += '<div class="stav-board-section"><h5>Stavy nabídek</h5>';
+        html += '<table class="table table-condensed stav-board-table"><thead><tr><th>Stav</th><th class="text-right">Počet</th></tr></thead><tbody>';
+        (data.statuses || []).forEach(function(s) {
+            html += '<tr><td><span class="text-muted">#' + s.id + '</span> ' + stavBoardEsc(s.label) + '</td>'
+                + '<td class="text-right"><strong>' + s.count + '</strong></td></tr>';
+        });
+        if (!(data.statuses || []).length) {
+            html += '<tr><td colspan="2" class="text-muted">Žádné aktivní nabídky.</td></tr>';
+        }
+        html += '</tbody></table></div>';
+
+        var ko = data.kvalita_ok || {};
+        html += '<div class="stav-board-section"><h5>KVALITA OK <span class="badge">' + (ko.total || 0) + '</span></h5>';
+        html += '<p class="stav-board-hint text-muted">Historie přechodů na stav 13 (celkem ' + (ko.total || 0) + ').</p>';
+        html += '<table class="table table-condensed stav-board-table"><thead><tr><th>Kdy</th><th>Požadavek</th><th>Kdo</th><th>Teď</th></tr></thead><tbody>';
+        (ko.recent || []).forEach(function(r) {
+            html += '<tr><td style="white-space:nowrap;">' + stavBoardFmtWhen(r.when) + '</td>'
+                + '<td>' + stavBoardReqLink(r.req_id, '#' + r.req_id) + ' '
+                + stavBoardEsc(r.surovina) + '<div class="text-muted" style="font-size:11px;">nab. #' + r.offer_id
+                + (r.dodavatel ? ' · ' + stavBoardEsc(r.dodavatel) : '') + '</div></td>'
+                + '<td>' + stavBoardEsc(r.who) + '</td>'
+                + '<td>' + stavBoardEsc(r.cur_status_label) + '</td></tr>';
+        });
+        if (!(ko.recent || []).length) {
+            html += '<tr><td colspan="4" class="text-muted">Zatím žádné KVALITA OK.</td></tr>';
+        }
+        html += '</tbody></table></div>';
+
+        var notes = data.notes || {};
+        html += '<div class="stav-board-section"><h5>Pozoruhodnosti</h5><ul class="stav-board-notes">';
+        html += '<li>Čeká na kvalitu (stav 12): <strong>' + (notes.wait_kvalita_count || 0) + '</strong></li>';
+        html += '<li>Nutri OK — čeká OBJEDNÁNO (stav 8): <strong>' + (notes.wait_objednano_count || 0) + '</strong>';
+        if ((notes.wait_objednano || []).length) {
+            html += '<div class="stav-board-mini">';
+            notes.wait_objednano.forEach(function(r) {
+                html += '<div>' + stavBoardReqLink(r.req_id, '#' + r.req_id) + ' ' + stavBoardEsc(r.surovina)
+                    + ' <span class="text-muted">· nab. #' + r.offer_id + '</span></div>';
+            });
+            html += '</div>';
+        }
+        html += '</li>';
+        html += '<li>Vzorek dorazil, ale ještě ne 3. fáze: <strong>' + (notes.dorazil_not_faze3_count || 0) + '</strong></li>';
+        html += '</ul></div>';
+
+        html += '</div>';
+        return html;
+    }
+
+    function openWfMapaModal(highlightStatus) {
+        var $modal = $('#mWfMapa');
+        if (!$modal.length) {
+            if (typeof sysAlert === 'function') {
+                sysAlert('Mapa stavů je zatím jen na DEV.', 'info');
+            }
+            return;
+        }
+        var st = highlightStatus != null && highlightStatus !== '' ? parseInt(highlightStatus, 10) : null;
+        var $nodes = $modal.find('.wf-mapa-step');
+        $nodes.removeClass('is-current');
+        if (st && !isNaN(st)) {
+            // Preferuj kartu, která odpovídá „teď dělat“ — server ji už označil při renderu;
+            // při otevření z detailu znovu zvýrazni podle data-status / větví.
+            $nodes.each(function() {
+                var n = parseInt($(this).attr('data-status') || '', 10);
+                if (!n) return;
+                if (n === st || (st === 4 && n === 10) || (st === 7 && n === 5)) {
+                    $(this).addClass('is-current');
+                }
+            });
+        }
+        // Nad detail modalem (Bootstrap stack)
+        $modal.one('shown.bs.modal', function() {
+            var z = 1060;
+            $modal.css('z-index', z);
+            $('.modal-backdrop').last().css('z-index', z - 10);
+        });
+        $modal.modal('show');
+    }
+
+    $(document).on('click', '#btnWfMapa', function() {
+        openWfMapaModal(null);
+    });
+    $(document).on('click', '.btn-wf-mapa-open', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openWfMapaModal($(this).data('status'));
+    });
+
+    $(document).on('click', '#btnStavBoard', function() {
+        var $body = $('#mStavBoardBody');
+        $body.html('<p class="text-muted" style="margin:0;">Načítám…</p>');
+        $('#mStavBoard').modal('show');
+        $.getJSON('includes/ajax_board_stav.php')
+            .done(function(data) {
+                if (!data || !data.ok) {
+                    $body.html('<div class="alert alert-danger" style="margin:0;">'
+                        + stavBoardEsc((data && data.error) || 'Nepodařilo se načíst přehled.') + '</div>');
+                    return;
+                }
+                $body.html(renderStavBoard(data));
+            })
+            .fail(function() {
+                $body.html('<div class="alert alert-danger" style="margin:0;">Chyba spojení při načítání přehledu.</div>');
+            });
     });
 
     $(document).on('change', '.input-doruceni', function(e) {
@@ -1075,31 +1231,46 @@ $(document).ready(function() {
     });
 
     $(document).on('click', '.btn-wf-direct, .btn-wf-check', function(e) {
-        e.preventDefault(); var btn = $(this); btn.prop('disabled', true).html('<i class="glyphicon glyphicon-refresh spinning"></i>');
+        e.preventDefault();
+        var btn = $(this);
         var newStatus = btn.data('status');
-        $.post('includes/update_status_nabidka.php', { id: btn.data('id'), status: newStatus, poznamka: 'Systémová akce: ' + btn.text().trim() }, function(r) {
-            var msg = (typeof r === 'string') ? r.trim() : '';
-            if (msg && (msg.indexOf('Nelze') === 0 || msg.indexOf('Chyba') === 0)) {
-                if (typeof sysAlert === 'function') sysAlert(msg, 'danger'); else alert(msg);
-                safeReload();
-                return;
-            }
-            if (parseInt(newStatus, 10) === 6) {
-                var winDone = false;
-                var afterTestOk = function() {
-                    safeReload({ closeDetail: true, forceBoard: true });
-                };
-                sysConfirm('Poslat ostatní nabídky tohoto požadavku k ledu?', function() {
-                    winDone = true;
-                    $.post('includes/ajax_postpone_offer.php', { id: btn.data('id'), action: 'win', poznamka: '' }, afterTestOk);
-                }, 'Ano, ostatní k ledu', 'btn-success');
-                $('#mSystemAlert').one('hidden.bs.modal', function() {
-                    if (!winDone) afterTestOk();
-                });
-            } else {
-                safeReload();
-            }
-        });
+        var runPost = function() {
+            btn.prop('disabled', true).html('<i class="glyphicon glyphicon-refresh spinning"></i>');
+            $.post('includes/update_status_nabidka.php', { id: btn.data('id'), status: newStatus, poznamka: 'Systémová akce: ' + (btn.data('label') || 'TEST OK') }, function(r) {
+                var msg = (typeof r === 'string') ? r.trim() : '';
+                if (msg && (msg.indexOf('Nelze') === 0 || msg.indexOf('Chyba') === 0)) {
+                    if (typeof sysAlert === 'function') sysAlert(msg, 'danger'); else alert(msg);
+                    safeReload();
+                    return;
+                }
+                if (parseInt(newStatus, 10) === 6) {
+                    var winDone = false;
+                    var afterTestOk = function() {
+                        safeReload({ closeDetail: true, forceBoard: true });
+                    };
+                    sysConfirm('Poslat ostatní nabídky tohoto požadavku k ledu?', function() {
+                        winDone = true;
+                        $.post('includes/ajax_postpone_offer.php', { id: btn.data('id'), action: 'win', poznamka: '' }, afterTestOk);
+                    }, 'Ano, ostatní k ledu', 'btn-success');
+                    $('#mSystemAlert').one('hidden.bs.modal', function() {
+                        if (!winDone) afterTestOk();
+                    });
+                } else {
+                    safeReload();
+                }
+            });
+        };
+        // TEST 2 OK bez COA / bez COA OK — jen varování, ne blok
+        if (parseInt(newStatus, 10) === 6 && String(btn.data('coa-warn')) === '1') {
+            sysConfirm(
+                'COA chybí nebo ještě nemá COA OK.<br><small class="text-muted">Pro finální <b>TEST 2 OK</b> je COA doporučené. Malý test raději přes <b>TEST 1 OK</b>.</small><br><br>Přesto uzavřít <b>TEST 2 OK</b>?',
+                runPost,
+                'Ano, TEST 2 OK i bez COA',
+                'btn-warning'
+            );
+            return;
+        }
+        runPost();
     });
 
     $(document).on('click', '.btn-wf-nutri-deferred', function(e) {
@@ -1705,7 +1876,7 @@ $(document).ready(function() {
         if (rid <= 0) return;
 
         $thread.removeClass('has-unread').attr('data-unread', '0');
-        $thread.find('> .hist-unread-badge').remove();
+        $thread.find('.hist-unread-badge').remove();
         var $card = $thread.closest('.req-card');
         if ($card.length && !$card.find('.hist-thread.has-unread').length) {
             $card.removeClass('has-unread-chat');

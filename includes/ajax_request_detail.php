@@ -267,9 +267,16 @@ if (!empty($pf_ctx['products'])) {
 
         <?php if (!empty($offers)): ?>
         <div class="panel panel-default rd-wf-panel" style="border-color: #8e44ad;">
-            <div class="panel-heading" style="background: #f9f5fc; color: #6f42c1;">
-                <b><i class="glyphicon glyphicon-road"></i> Průběh nabídek</b>
-                <span class="rd-wf-panel-hint">TDS → CENA OK → Kvalita → Nutri → Vzorek → COA → Test</span>
+            <div class="panel-heading" style="background: #f9f5fc; color: #6f42c1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                <div>
+                    <b><i class="glyphicon glyphicon-road"></i> Průběh nabídek</b>
+                    <span class="rd-wf-panel-hint">TDS → CENA OK → Kvalita → Nutri → Vzorek → COA → Test</span>
+                </div>
+                <?php if (defined('IS_DEV') && IS_DEV): ?>
+                    <button type="button" class="btn btn-xs btn-default btn-wf-mapa-open" title="Otevřít mapu stavů">
+                        <i class="glyphicon glyphicon-map-marker"></i> Mapa stavů
+                    </button>
+                <?php endif; ?>
             </div>
             <div class="panel-body rd-wf-panel-body">
                 <?= render_detail_workflow_matrix($offers) ?>
@@ -427,6 +434,13 @@ if (!empty($pf_ctx['products'])) {
                             <?php endif; ?>
 
                             <?php if (function_exists('wf_delegace_banner_html')) echo wf_delegace_banner_html($off); ?>
+
+                            <?php if (defined('IS_DEV') && IS_DEV):
+                                if (!function_exists('board_wf_mapa_render_next_strip')) {
+                                    include_once __DIR__ . '/board_wf_mapa_helpers.php';
+                                }
+                                echo board_wf_mapa_render_next_strip($off);
+                            endif; ?>
 
                             <?php
                             $off['_sib_active'] = $sib['active'];
