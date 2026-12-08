@@ -266,7 +266,50 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 .req-meta-compact .meta-qty { color: #2980b9; }
 .req-meta-compact .meta-pop { color: #6f42c1; }
 .req-meta-compact .glyphicon { font-size: 9px; margin-right: 1px; }
-.offer-status-row { font-size: 9px; margin-top: 3px; }
+.offer-status-row {
+    font-size: 9px;
+    margin-top: 3px;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+.offer-status-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* Nepřečtené vpravo u statusu — fialová, ať se v oranžové kartě neztratí */
+.hist-thread-tools-inline {
+    display: inline-flex !important;
+    flex-direction: row;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 5px;
+    margin: 0 0 0 auto !important;
+    padding: 2px 8px !important;
+    border-radius: 10px;
+    background: #f5eef8;
+    border: 1px solid #8e44ad;
+    order: 0 !important;
+    box-shadow: 0 0 0 1px rgba(142, 68, 173, 0.12);
+}
+.hist-thread-tools-inline .hist-unread-badge {
+    background: #8e44ad !important;
+}
+.hist-thread-tools-inline .hist-unread-label {
+    color: #6c3483;
+    font-size: 10px;
+}
+.hist-thread-tools-inline .hist-mark-read-btn {
+    display: inline-block !important;
+    margin-left: 2px !important;
+    font-size: 10px !important;
+    color: #6c3483 !important;
+}
 .offer-alert { background: #fdf2f2; color: #d9534f; padding: 2px 4px; border: 1px solid #ebccd1; border-radius: 3px; margin-top: 4px; font-size: 9px; font-weight: bold; }
 
 .offer-actions-col { width: 100px; padding: 4px; background: rgba(0,0,0,0.02); border-left: 1px solid #eee; display: flex; flex-direction: column; gap: 2px; justify-content: center; }
@@ -299,33 +342,44 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 }
 .offer-comments-wrapper.has-unread,
 .offer-sys-msg-container.has-unread {
-    border-color: #f0ad4e !important;
-    background: #fff8eb;
-    box-shadow: inset 3px 0 0 #e67e22;
+    border-color: #c39bd3 !important;
+    background: #fbf8fd;
+    box-shadow: inset 3px 0 0 #8e44ad;
 }
-/* Horní lišta vlákna: badge + „přečtené“ vedle sebe (nikdy přes sebe) */
+/* Lišta NAD chatem: počet nepřečtených + akce (nikdy přes zprávy) */
 .hist-thread-tools {
-    display: flex;
+    display: none;
     flex-direction: row;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: flex-start;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 6px 8px;
     order: -1;
-    margin: 0 0 4px;
-    min-height: 0;
+    margin: 0 0 6px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    background: #f5eef8;
+    border: 1px solid #8e44ad;
+    flex-shrink: 0;
+}
+.offer-comments-wrapper.has-unread > .hist-thread-tools,
+.offer-sys-msg-container.has-unread > .hist-thread-tools,
+.kf-chat-tools {
+    display: flex;
 }
 .hist-thread-tools:empty {
-    display: none;
+    display: none !important;
 }
 .hist-unread-badge {
-    position: static;
+    position: static !important;
+    top: auto !important;
+    right: auto !important;
     flex: 0 0 auto;
     min-width: 18px;
     height: 18px;
     padding: 0 5px;
     border-radius: 9px;
-    background: #e67e22;
+    background: #8e44ad;
     color: #fff;
     font-size: 10px;
     font-weight: 700;
@@ -333,38 +387,40 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
     text-align: center;
     pointer-events: none;
 }
+.hist-unread-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #6c3483;
+    line-height: 1.2;
+}
 .hist-mark-read-btn {
     display: none;
     flex: 0 0 auto;
-    font-size: 10px !important;
+    margin-left: auto !important;
+    font-size: 11px !important;
     padding: 0 4px !important;
-    color: #888 !important;
+    color: #6c3483 !important;
     line-height: 18px !important;
 }
-/* Akce „označit přečtené“ jen když jsou nepřečtené + vlákno rozbalené (nebo Fronta) */
+/* Akce jen když jsou nepřečtené + rozbalené / Fronta otevřená */
 .offer-comments-wrapper.has-unread.is-expanded .hist-mark-read-btn,
 .offer-sys-msg-container.has-unread.is-expanded .hist-mark-read-btn,
 .kf-chat.has-unread:not(.is-collapsed) .hist-mark-read-btn {
     display: inline-block;
 }
-/* Collapsed + unread: jen badge vpravo nahoře v tools řádku */
-.offer-comments-wrapper.has-unread:not(.is-expanded) .hist-thread-tools,
-.offer-sys-msg-container.has-unread:not(.is-expanded) .hist-thread-tools {
-    margin-bottom: 2px;
-}
 .req-card.has-unread-chat {
-    box-shadow: 0 0 0 2px rgba(230, 126, 34, 0.35);
+    box-shadow: 0 0 0 2px rgba(142, 68, 173, 0.35);
 }
 .kf-chat.has-unread .kf-chat-head {
-    background: #fff8eb;
-    border-color: #f0ad4e;
+    background: #f5eef8;
+    border-color: #8e44ad;
 }
-.kf-chat.has-unread .kf-chat-head .hist-unread-badge {
-    position: static;
-    display: inline-block;
-    margin-left: 6px;
-    vertical-align: middle;
-    pointer-events: none;
+.kf-chat-tools {
+    margin: 0;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    border-top: 0;
 }
 
 /* Krátká diskuze — celá viditelná, bez mlhy a ořezu */

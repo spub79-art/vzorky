@@ -66,14 +66,19 @@ $row_cur = mysqli_fetch_assoc($res_cur);
 if (!$row_cur) die('Nabídka nenalezena.');
 
 $cur_st = (int)$row_cur['id_status'];
-$allowed = [2, 3, STATUS_NABIDKA_BEZ_CENY, 9, 12, 13];
-if (!in_array($cur_st, $allowed)) die('Tuto nabídku v tomto stavu nelze upravit.');
+$allowed = [2, 3, STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA, 9, 12, 13];
+if (!in_array($cur_st, $allowed, true)) die('Tuto nabídku v tomto stavu nelze upravit.');
 
-// Úprava ceny vždy vrátí nabídku vývoji ke schválení (CENA OK)
-if ($cena_clean <= 0) {
+$bez_ceny = !empty($_POST['bez_ceny']);
+// Ze VZOREK MÁME: s cenou → 2, bez ceny → 14; jinde musí být cena
+if ($cur_st === STATUS_VZOREK_MA && $bez_ceny) {
+    $cena_clean = 0;
+    $new_status = STATUS_NABIDKA_BEZ_CENY;
+} elseif ($cena_clean <= 0) {
     die('Zadejte cenu větší než nula.');
+} else {
+    $new_status = 2;
 }
-$new_status = 2;
 
 $status_list = implode(',', $allowed);
 
@@ -139,8 +144,14 @@ if ($stmt->execute()) {
         $dod_nazev = $r_info['dod_nazev'] ? $r_info['dod_nazev'] : $dodavatel_raw;
     }
 
-    if ($id_pozadavek > 0 && $new_status == 2 && in_array($cur_st, [2, 3, STATUS_NABIDKA_BEZ_CENY, 9, 12, 13])) {
+    if ($id_pozadavek > 0 && $new_status == 2 && in_array($cur_st, [2, 3, STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA, 9, 12, 13], true)) {
         mysqli_query($conn, "UPDATE pozadavky SET id_status = 2 WHERE id = $id_pozadavek");
+    }
+    if ($id_pozadavek > 0 && $cur_st === STATUS_VZOREK_MA) {
+        $hist_txt = ($new_status === STATUS_NABIDKA_BEZ_CENY)
+            ? 'Nákup převzal VZOREK MÁME → nabídka bez ceny (doplní TDS / cenu).'
+            : 'Nákup dohnal VZOREK MÁME → nabídka s cenou (čeká CENA OK).';
+        zapis_do_historie($conn, $id_pozadavek, $id_nabidka, 'status', $hist_txt, (string)$cur_st, (string)$new_status);
     }
 
     // --- START: CHYTRÉ TELEGRAM NOTIFIKACE (Úprava nabídky) ---
@@ -149,7 +160,7 @@ if ($stmt->execute()) {
     $kdo = is_array($_SESSION['username']) ? $_SESSION['username'][0] : ($_SESSION['username'] ?? 'Někdo z nákupu');
     $cena_formatovana = number_format($cena_clean, (floor($cena_clean) == $cena_clean ? 0 : 2), ',', ' ') . " " . $mena;
 
-    if (in_array($cur_st, [9, 12, 13, STATUS_NABIDKA_BEZ_CENY]) && $cena_clean > 0) {
+    if (in_array($cur_st, [9, 12, 13, STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA], true) && $cena_clean > 0) {
         $msg = "💰 <b>VÝVOJ: Nákup doplnil/změnil cenu — čeká se na CENA OK</b>\n\n";
         $msg .= "📌 <b>ID:</b> Požadavek #$id_pozadavek | Nabídka #$id_nabidka\n";
         $msg .= "<b>Surovina:</b> " . htmlspecialchars($sur_nazev) . "\n";

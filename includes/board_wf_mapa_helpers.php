@@ -131,6 +131,18 @@ function board_wf_mapa_rejoin_branches() {
             'phase_col' => 1,
         ],
         [
+            'id' => 'vzorek_mame',
+            'label' => 'VZOREK MÁME',
+            'who' => 'Vývoj (Nák−) → Nákup',
+            'who_key' => 'nakup',
+            'status' => 17,
+            'from_after' => 'zalozeni',
+            'join_at' => 'nabidka',
+            'edge_out' => 'fyzický vzorek / etiketa',
+            'edge_back' => 'dohnat cenu → 2, nebo bez ceny → 14',
+            'phase_col' => 1,
+        ],
+        [
             'id' => 'doplnit',
             'label' => 'Doplnit dokumentaci',
             'who' => 'Nákup',
@@ -190,6 +202,9 @@ function board_wf_mapa_step_id_for_status($status_id) {
     if ($status_id === 14) {
         return 'bez_ceny';
     }
+    if ($status_id === 17) {
+        return 'vzorek_mame';
+    }
     if ($status_id === 9) {
         return 'doplnit';
     }
@@ -238,6 +253,23 @@ function board_wf_mapa_next_for_status($status_id) {
             'current' => $rest[0],
             'remaining' => $rest,
             'hint' => 'Odbočka: nákup doplní cenu, pak vývoj dělá CENA OK.',
+        ];
+    }
+    if ($status_id === 17) {
+        $rest = array_slice($steps, board_wf_mapa_step_index('nabidka'));
+        array_unshift($rest, [
+            'id' => 'vzorek_mame',
+            'label' => 'VZOREK MÁME',
+            'who' => 'Nákup',
+            'who_key' => 'nakup',
+            'status' => 17,
+            'after' => 'Dohnat nabídku (cena → stav 2, nebo bez ceny → 14)',
+        ]);
+        return [
+            'mode' => 'side',
+            'current' => $rest[0],
+            'remaining' => $rest,
+            'hint' => 'Větev: fyzický vzorek u vývoje — nákup dožene cenu/TDS.',
         ];
     }
     if ($status_id === 9) {

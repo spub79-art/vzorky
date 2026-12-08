@@ -301,6 +301,75 @@ if ($need_fetch) {
     </div>
 </div>
 
+<div class="modal fade" id="mSampleOffer" tabindex="-1">
+    <div class="modal-dialog modal-dialog-420">
+        <div class="modal-content modal-modern shadow-heavy">
+            <div class="modal-header modal-header-modern" style="background:#16a085;color:#fff;">
+                <button type="button" class="close" data-dismiss="modal" style="color:#fff;opacity:.8;">&times;</button>
+                <h4 class="modal-title"><i class="glyphicon glyphicon-tag"></i> Zapsat vzorek z etikety</h4>
+            </div>
+            <div class="modal-body modal-body-modern">
+                <input type="hidden" id="mSampleReqId">
+                <div class="box-modern" style="background:#e8f8f5;border:1px solid #16a085;padding:10px 12px;margin-bottom:12px;border-radius:4px;">
+                    <div class="small text-muted label-uppercase" style="margin-bottom:2px;">Požadavek</div>
+                    <strong id="mSampleReqName" style="color:#0e6655;font-size:15px;">—</strong>
+                    <span class="text-muted" id="mSampleReqNum" style="margin-left:6px;"></span>
+                    <div id="mSampleCertsWrap" style="display:none;margin-top:10px;padding-top:8px;border-top:1px dashed #16a085;">
+                        <div class="small label-uppercase" style="margin-bottom:6px;color:#c0392b;font-weight:bold;">
+                            <i class="glyphicon glyphicon-warning-sign"></i> Požadované certifikace — musí sedět
+                        </div>
+                        <div id="mSampleCerts" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+                    </div>
+                    <div id="mSampleCertsNone" class="text-muted small" style="display:none;margin-top:8px;font-style:italic;">
+                        Bez zvláštních certifikací na požadavku.
+                    </div>
+                </div>
+                <p class="help-block" style="margin-top:0;">
+                    Fyzický vzorek máme a vypadá nadějně — opsat z obalu. Nákup pak dožene cenu a dokumentaci
+                    (stav <strong>VZOREK MÁME</strong>).
+                </p>
+                <div class="form-group">
+                    <label class="small text-muted label-uppercase">Dodavatel (z etikety)</label>
+                    <select id="mSampleDod" class="form-control select2-sample-dod" style="width:100%;">
+                        <option value="">-- Vyberte nebo napište --</option>
+                        <?php
+                        $d_res_s = mysqli_query($conn, "SELECT nazev FROM dodavatele ORDER BY nazev ASC");
+                        if ($d_res_s) {
+                            while ($d = mysqli_fetch_assoc($d_res_s)) {
+                                echo '<option value="' . htmlspecialchars($d['nazev']) . '">' . htmlspecialchars($d['nazev']) . '</option>';
+                            }
+                        }
+                        ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="small text-muted label-uppercase">Přesný název na obalu</label>
+                    <input type="text" id="mSampleNazev" class="form-control input-modern" maxlength="255" placeholder="Jak je napsáno na vzorku…">
+                </div>
+                <div style="display:flex;gap:10px;">
+                    <div class="form-group" style="flex:1;">
+                        <label class="small text-muted label-uppercase">Šarže (LOT)</label>
+                        <input type="text" id="mSampleSarze" class="form-control input-modern" maxlength="120" placeholder="Nepovinné">
+                    </div>
+                    <div class="form-group" style="flex:1;">
+                        <label class="small text-muted label-uppercase">Expirace</label>
+                        <input type="date" id="mSampleExpirace" class="form-control input-modern">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="small text-muted label-uppercase">Poznámka</label>
+                    <textarea id="mSamplePozn" class="form-control textarea-modern" rows="2" placeholder="Odkud vzorek, množství na stole…"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer modal-footer-modern">
+                <button type="button" class="btn btn-block btn-lg btn-modern" id="mSampleSave" style="background:#16a085;border-color:#138d75;color:#fff;">
+                    ULOŽIT VZOREK MÁME
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="mQtyNote" tabindex="-1" style="z-index: 9999;">
     <div class="modal-dialog modal-sm">
         <div class="modal-content modal-modern">
@@ -429,6 +498,24 @@ if ($need_fetch) {
                     <label>Poznámka / Zadání:</label>
                     <textarea id="mAddReqNote" class="form-control textarea-modern" rows="4"></textarea>
                 </div>
+
+                <?php
+                // Jednorázová výjimka: Kamila zakládá za Terezu — viditelně „Tereza — zadala Kamila“
+                $can_za_terezu = (isset($_SESSION['loginname']) && $_SESSION['loginname'] === 'kamila')
+                    || (isset($_SESSION['username']) && stripos((string)$_SESSION['username'], 'Kamila Much') !== false);
+                if ($can_za_terezu): ?>
+                <div class="form-group box-modern" style="background:#f5eef8;border:1px solid #8e44ad;padding:10px 12px;border-radius:4px;">
+                    <label class="checkbox-inline" style="font-weight:bold;padding-left:0;">
+                        <input type="checkbox" id="mAddReqZaTerezu" checked style="margin-right:6px;">
+                        <i class="glyphicon glyphicon-user" style="color:#8e44ad;"></i>
+                        Zakládám za Terezu Havrlandovou
+                    </label>
+                    <p class="help-block small text-muted" style="margin:6px 0 0 0;">
+                        Na kartě bude: <strong>Tereza Havrlandová — zadala Kamila Muchová</strong>
+                        (ne jen Kamila jako tvůrce).
+                    </p>
+                </div>
+                <?php endif; ?>
 
                 <?php if (!empty($is_vyvoj) || !empty($is_adm)): ?>
                 <div class="form-group box-modern" style="background:#fff8e8;border:1px solid #f0ad4e;padding:10px 12px;border-radius:4px;">

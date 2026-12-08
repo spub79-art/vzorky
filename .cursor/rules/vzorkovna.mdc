@@ -1,0 +1,47 @@
+---
+description: Vzorkovna — role, nákupní přiřazení, UI nástěnky a deploy
+alwaysApply: true
+---
+
+# Vzorkovna (PHP / MariaDB)
+
+## Deploy
+
+- Změny připravuj **pouze lokálně** v repozitáři. **Nenahrávat na SFTP** — nasazení (dev/prod) dělá uživatel sám.
+
+## Role vs. oprávnění k nákupu
+
+- Primární role uživatele: `admin`, `vyvoj`, `portfolio`, `orders`, `kvalita`, `cumil` (v `listUsers.php` radio — jedna hlavní role).
+- **Nevytvářet** speciální role pro konkrétní osoby ani neměnit vývojáře na `orders` kvůli nákupním úkonům.
+- Rozšířený přístup k modulu Nákup: sloupec `users.nakup_pristup` + checkbox **Nák+** v administraci uživatelů.
+- Zápis fyzického vzorku z etikety: sloupec `users.nakup_minus` + checkbox **Nák−** (neplný Nákup). Migrace: `migrate_nakup_minus.sql`.
+- Stav nabídky **VZOREK MÁME** = `#17` (`STATUS_VZOREK_MA`) — 1. fáze; Nákup akcí **Dohnat nabídku** převede na `#2` (cena) nebo `#14` (bez ceny). Endpoint: `ajax_add_sample_offer.php`.
+- V kódu používat `includes/permissions.php`:
+  - `$can_nakup` / `userCanNakup()` / `requireNakupAccess()` pro **nákupní akce** (nabídky, dodavatelé, export…)
+  - `$can_nakup_minus` / `userCanNakupMinus()` / `requireNakupMinusAccess()` pro **zápis vzorku z etikety** (ne claim, ne plný manage)
+  - `$can_claim_nakup` / `userCanClaimNakup()` / `requireClaimNakupAccess()` pro **převzetí fronty** požadavků (jen `orders` + admin)
+  - `$is_vyvoj`, `$is_portfolio`, `$is_orders`, `$is_kvalita` ponechat pro **vývojový pohled**, schvalování a filtry (CENA OK, ping od vývoje atd.)
+  - `$can_portfolio` / `userCanPortfolio()` / `requirePortfolioAccess()` pro **sekci Portfolio** (správa zákazníků/produktů — portfolio + vývoj + admin; **bez nákupu**)
+- Session: `$_SESSION['nakup_pristup']`, `$_SESSION['nakup_minus']` a `$_SESSION['portfolio']` načítat v `authLF.php`. Migrace: `migrate_portfolio_role.sql`, `migrate_portfolio_produkty.sql`.
+- **Portfolio dashboard** (`index.php?Portfolio=1`): jedna stránka, 3 sloupce (zákazník → produkt → detail), `js/portfolio.js`, API `includes/ajax_portfolio.php`.
+
+## Přiřazení nákupčího k požadavku
+
+- DB: `pozadavky.id_nakupci` → `users.id`. Migrace: `migrate_nakup_prirazeni.sql`.
+- Na kartě požadavku vidí **všichni** řešitele v kompaktním řádku `.req-meta-compact` (aktovka + jméno / „volné“).
+- Akce v řádku ikon `.req-actions` (ne samostatné tlačítkové boxy):
+  - `glyphicon-hand-up` `.btn-claim-request` — Převzít (**jen role `orders` nebo admin**, ne samotné Nák+)
+  - `glyphicon-log-out` `.btn-release-request` — Vzdávám to (přiřazený uživatel nebo admin)
+- Endpointy: `ajax_claim_request.php`, `ajax_release_request.php`. Historie: `typ_zaznamu = 'prirazeni'`.
+- **Vložení nabídky** (`ajax_add_offer.php`) automaticky nastaví `id_nakupci` na aktuálního uživatele.
+- Přiřazení **nechat v archivu** (nemazat po dokončení).
+- Ranní e-mail (`cron_denni_souhrn.php` / `mail.php`): sloupec **Řeší**; příjemci nákupu i uživatelé s `nakup_pristup`.
+
+## UI nástěnky — výška karet
+
+- Metadata (nákup, zákazníci, množství, poptávka) **jeden řádek** `.req-meta-compact`, ne více barevných boxů.
+- Diskuze/historie: akordeon `.offer-sys-msg-container` / `.offer-comments-wrapper` + třída `.is-expanded` (rozbalení + větší font u `.history-row`). **Nepoužívat** starý modal `#mFullComments`.
+
+## Záměrně nedokončeno / neplánovat bez domluvy
+
+- Prázdné nabídky „Hledá se dodavatel“ (`id_resitel` na nabídce) — v UI zbytky v `boardOfferRow.php`, **bez backendu**. Nepřidávat znovu plán „převzetí řešitele na úrovni nabídky“, dokud to není zadáno.

@@ -29,7 +29,8 @@ function session_ensure_identity($conn) {
     $row = null;
     if ($login !== '') {
         $stmt = mysqli_prepare($conn, "SELECT id, jmeno, login, admin, vyvoj, orders, kvalita, cumil,
-                IFNULL(portfolio, 0) AS portfolio, IFNULL(nakup_pristup, 0) AS nakup_pristup
+                IFNULL(portfolio, 0) AS portfolio, IFNULL(nakup_pristup, 0) AS nakup_pristup,
+                IFNULL(nakup_minus, 0) AS nakup_minus
             FROM $tbl WHERE login = ? LIMIT 1");
         if ($stmt) {
             mysqli_stmt_bind_param($stmt, 's', $login);
@@ -41,7 +42,8 @@ function session_ensure_identity($conn) {
     }
     if (!$row && $jmeno !== '') {
         $stmt = mysqli_prepare($conn, "SELECT id, jmeno, login, admin, vyvoj, orders, kvalita, cumil,
-                IFNULL(portfolio, 0) AS portfolio, IFNULL(nakup_pristup, 0) AS nakup_pristup
+                IFNULL(portfolio, 0) AS portfolio, IFNULL(nakup_pristup, 0) AS nakup_pristup,
+                IFNULL(nakup_minus, 0) AS nakup_minus
             FROM $tbl WHERE jmeno = ? LIMIT 1");
         if ($stmt) {
             mysqli_stmt_bind_param($stmt, 's', $jmeno);
@@ -65,6 +67,7 @@ function session_ensure_identity($conn) {
     $_SESSION['cumil'] = (int)$row['cumil'];
     $_SESSION['portfolio'] = (int)($row['portfolio'] ?? 0);
     $_SESSION['nakup_pristup'] = (int)($row['nakup_pristup'] ?? 0);
+    $_SESSION['nakup_minus'] = (int)($row['nakup_minus'] ?? 0);
     return true;
 }
 
@@ -74,7 +77,12 @@ function userCanNakup() {
         || !empty($_SESSION['nakup_pristup']);
 }
 
-/** Převzetí/uvolnění fronty požadavků — jen tým Nákup (ne samotné Nák+). */
+/** Nák−: zápis fyzického vzorku (etiketa) k požadavku — ne plný Nákup. */
+function userCanNakupMinus() {
+    return !empty($_SESSION['adm']) || !empty($_SESSION['nakup_minus']);
+}
+
+/** Převzetí/uvolnění fronty požadavků — jen tým Nákup (ne samotné Nák+ / Nák−). */
 function userCanClaimNakup() {
     return !empty($_SESSION['adm']) || !empty($_SESSION['orders']);
 }
@@ -93,7 +101,9 @@ function loadSessionPermissions() {
     $is_orders = !empty($_SESSION['orders']);
     $is_kvalita = !empty($_SESSION['kvalita']);
     $is_nakup_pristup = !empty($_SESSION['nakup_pristup']);
+    $is_nakup_minus = !empty($_SESSION['nakup_minus']);
     $can_nakup = $is_adm || $is_orders || $is_nakup_pristup;
+    $can_nakup_minus = $is_adm || $is_nakup_minus;
     $can_claim_nakup = $is_adm || $is_orders;
     $can_portfolio = userCanPortfolio();
 
@@ -104,7 +114,9 @@ function loadSessionPermissions() {
         'is_orders' => $is_orders,
         'is_kvalita' => $is_kvalita,
         'is_nakup_pristup' => $is_nakup_pristup,
+        'is_nakup_minus' => $is_nakup_minus,
         'can_nakup' => $can_nakup,
+        'can_nakup_minus' => $can_nakup_minus,
         'can_claim_nakup' => $can_claim_nakup,
         'can_portfolio' => $can_portfolio,
         'current_uid' => (int)($_SESSION['uid'] ?? 0),
@@ -119,6 +131,12 @@ function requirePortfolioAccess() {
 
 function requireNakupAccess() {
     if (!userCanNakup()) {
+        die('Nepovolený přístup.');
+    }
+}
+
+function requireNakupMinusAccess() {
+    if (!userCanNakupMinus()) {
         die('Nepovolený přístup.');
     }
 }

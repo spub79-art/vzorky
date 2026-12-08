@@ -60,7 +60,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
     if ($is_adm) {
         $needs_action = true;
     } elseif ($can_nakup) {
-        if (($detail_mode || $filter_phase === 1) && $p_status_id == STATUS_NABIDKA_BEZ_CENY) {
+        if (($detail_mode || $filter_phase === 1) && in_array($p_status_id, [STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA], true)) {
             $needs_action = true;
         }
         if (($detail_mode || $filter_phase === 2) && ((in_array($p_status_id, [3]) && !$has_spec) || in_array($p_status_id, [9, 8]))) {
@@ -90,15 +90,19 @@ function renderOfferActionButtons(array $p, array $ctx) {
         echo '<div class="rd-offer-wf-actions">';
     }
 
-    if ($can_nakup && in_array($p_status_id, [2, 3, STATUS_NABIDKA_BEZ_CENY, 9, 12, 13])):
+    if ($can_nakup && in_array($p_status_id, [2, 3, STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA, 9, 12, 13], true)):
         $dopravne_edit = function_exists('nabidka_parse_dopravne')
             ? nabidka_parse_dopravne($p['poznamka_nakup'] ?? '')
             : null;
         $dopravne_attr = ($dopravne_edit !== null && $dopravne_edit > 0)
             ? rtrim(rtrim(number_format($dopravne_edit, 2, '.', ''), '0'), '.')
             : '';
+        $edit_label = ($p_status_id === STATUS_VZOREK_MA)
+            ? '<i class="glyphicon glyphicon-share-alt"></i> DOHNAT NABÍDKU'
+            : '<i class="glyphicon glyphicon-pencil"></i> UPRAVIT CENU';
+        $edit_class = ($p_status_id === STATUS_VZOREK_MA) ? 'btn-warning' : 'btn-info';
         ?>
-        <button class="<?= $btn ?> btn-info btn-edit-offer"
+        <button class="<?= $btn ?> <?= $edit_class ?> btn-edit-offer"
             data-id="<?= $p_id ?>"
             data-dodavatel="<?= htmlspecialchars($dodavatel_nazev) ?>"
             data-cena="<?= $vlozena_cena ?>"
@@ -107,8 +111,9 @@ function renderOfferActionButtons(array $p, array $ctx) {
             data-moq-mj="<?= htmlspecialchars($p['moq_mj'] ?? 'kg') ?>"
             data-dopravne="<?= htmlspecialchars($dopravne_attr) ?>"
             data-lhuta="<?= (int)($p['dodaci_lhuta_dny'] ?? 0) ?>"
+            data-from-vzorek="<?= $p_status_id === STATUS_VZOREK_MA ? '1' : '0' ?>"
             data-poznamka="">
-            <i class="glyphicon glyphicon-pencil"></i> UPRAVIT CENU
+            <?= $edit_label ?>
         </button>
         <?php if (!$has_user_activity): ?>
             <button class="<?= $btn ?> btn-danger btn-delete-offer-ajax" data-id="<?= $p_id ?>" title="Smazat chybně vloženou nabídku" style="margin-top: 2px;">

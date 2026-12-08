@@ -32,8 +32,13 @@ if (!isset($can_nakup)) {
     include_once("permissions.php");
     $perms = loadSessionPermissions();
     $can_nakup = $perms['can_nakup'];
+    $can_nakup_minus = $perms['can_nakup_minus'] ?? false;
     $can_claim_nakup = $perms['can_claim_nakup'];
     $current_uid = $perms['current_uid'];
+}
+if (!isset($can_nakup_minus)) {
+    include_once("permissions.php");
+    $can_nakup_minus = !empty(loadSessionPermissions()['can_nakup_minus']);
 }
 $is_adm = (!empty($_SESSION['adm']) && $_SESSION['adm'] == 1);
 $is_orders = (!empty($_SESSION['orders']) && $_SESSION['orders'] == 1);
@@ -644,6 +649,9 @@ if ($show_kvalita_fronta) {
                                          data-req-id="<?= (int)$row['id'] ?>" data-offer-id="0" data-unread="<?= $ur ?>">
                                         <div class="hist-thread-tools">
                                             <?= historie_unread_badge_html($ur) ?>
+                                            <?php if ($ur > 0): ?>
+                                                <span class="hist-unread-label">nepřečtené</span>
+                                            <?php endif; ?>
                                             <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit nepřečtené jako přečtené"
                                                     data-req-id="<?= (int)$row['id'] ?>" data-offer-id="0">
                                                 <i class="glyphicon glyphicon-eye-open"></i> označit přečtené
@@ -681,9 +689,21 @@ if ($show_kvalita_fronta) {
                                         $p['_unread'] = (int)($hist_unread_off[(int)$p['id']] ?? 0);
                                         renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $col['id'], $row['color_bg'], $history_off[$p['id']] ?? []);
                                     endforeach; ?>
+                                    <?php if ($can_nakup): ?>
                                     <button class="btn btn-sm btn-block btn-warning btn-add-offer btn-search-offer" data-id="<?= $row['id'] ?>">
                                         <i class="glyphicon glyphicon-search"></i> DOHLEDAT DODAVATELE
                                     </button>
+                                    <?php endif; ?>
+                                    <?php if ($can_nakup_minus && !$is_total_cancel): ?>
+                                    <button class="btn btn-sm btn-block btn-add-sample-offer" data-id="<?= $row['id'] ?>"
+                                            data-sur="<?= htmlspecialchars($row['surovina_nazev']) ?>"
+                                            data-bio="<?= (int)$row['bio'] ?>" data-vegan="<?= (int)$row['vegan'] ?>"
+                                            data-bezlepek="<?= (int)$row['bezlepek'] ?>" data-kosher="<?= (int)$row['kosher'] ?>"
+                                            data-halal="<?= (int)$row['halal'] ?>"
+                                            style="background:#16a085;border-color:#138d75;color:#fff;margin-top:4px;">
+                                        <i class="glyphicon glyphicon-tag"></i> ZAPSAT VZOREK Z ETIKETY
+                                    </button>
+                                    <?php endif; ?>
                                 <?php elseif (!empty($row['buyer_must_act']) && $col['id'] == 1): ?>
                                     <div class="req-empty-msg is-active" style="background: rgba(255,255,255,0.7);">
                                         <?php if (!empty($row['req_nab_led'])): ?>
@@ -697,10 +717,30 @@ if ($show_kvalita_fronta) {
                                             <i class="glyphicon glyphicon-search"></i> DOHLEDAT DODAVATELE
                                         </button>
                                     <?php endif; ?>
+                                    <?php if ($can_nakup_minus): ?>
+                                        <button class="btn btn-sm btn-block btn-add-sample-offer" data-id="<?= $row['id'] ?>"
+                                                data-sur="<?= htmlspecialchars($row['surovina_nazev']) ?>"
+                                                data-bio="<?= (int)$row['bio'] ?>" data-vegan="<?= (int)$row['vegan'] ?>"
+                                                data-bezlepek="<?= (int)$row['bezlepek'] ?>" data-kosher="<?= (int)$row['kosher'] ?>"
+                                                data-halal="<?= (int)$row['halal'] ?>"
+                                                style="background:#16a085;border-color:#138d75;color:#fff;margin-top:4px;">
+                                            <i class="glyphicon glyphicon-tag"></i> ZAPSAT VZOREK Z ETIKETY
+                                        </button>
+                                    <?php endif; ?>
                                 <?php elseif (empty($all_offers_for_this) && $col['id'] == 1): ?>
                                     <div class="req-empty-msg <?= $status_class ?>" style="background: rgba(255,255,255,0.7);">
                                         <?= $is_postponed ? 'Požadavek je odložen (Čeká se na lepší časy).' : ($is_total_cancel ? 'Požadavek byl zrušen.' : 'Čeká se na vložení nabídky...') ?>
                                     </div>
+                                    <?php if ($can_nakup_minus && !$is_total_cancel && !$is_postponed): ?>
+                                        <button class="btn btn-sm btn-block btn-add-sample-offer" data-id="<?= $row['id'] ?>"
+                                                data-sur="<?= htmlspecialchars($row['surovina_nazev']) ?>"
+                                                data-bio="<?= (int)$row['bio'] ?>" data-vegan="<?= (int)$row['vegan'] ?>"
+                                                data-bezlepek="<?= (int)$row['bezlepek'] ?>" data-kosher="<?= (int)$row['kosher'] ?>"
+                                                data-halal="<?= (int)$row['halal'] ?>"
+                                                style="background:#16a085;border-color:#138d75;color:#fff;margin-top:4px;">
+                                            <i class="glyphicon glyphicon-tag"></i> ZAPSAT VZOREK Z ETIKETY
+                                        </button>
+                                    <?php endif; ?>
                                 <?php else: ?>
                                     <?php foreach ($all_offers_for_this as $p):
                                         $sib = nabidka_sibling_counts($row['nabidky_pole'], $p['id']);
@@ -717,6 +757,16 @@ if ($show_kvalita_fronta) {
                                     <?php endif; ?>
                                     <?php if ($can_nakup && in_array($col['id'], [1, 2]) && !$is_total_cancel): ?>
                                         <button class="btn btn-xs btn-link btn-add-offer btn-add-offer-link" data-id="<?= $row['id'] ?>"><i class="glyphicon glyphicon-plus-sign"></i> PŘIDAT DALŠÍ NABÍDKU</button>
+                                    <?php endif; ?>
+                                    <?php if ($can_nakup_minus && in_array($col['id'], [1, 2]) && !$is_total_cancel): ?>
+                                        <button class="btn btn-xs btn-link btn-add-sample-offer" data-id="<?= $row['id'] ?>"
+                                                data-sur="<?= htmlspecialchars($row['surovina_nazev']) ?>"
+                                                data-bio="<?= (int)$row['bio'] ?>" data-vegan="<?= (int)$row['vegan'] ?>"
+                                                data-bezlepek="<?= (int)$row['bezlepek'] ?>" data-kosher="<?= (int)$row['kosher'] ?>"
+                                                data-halal="<?= (int)$row['halal'] ?>"
+                                                style="color:#16a085;">
+                                            <i class="glyphicon glyphicon-tag"></i> ZAPSAT VZOREK Z ETIKETY
+                                        </button>
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </div>

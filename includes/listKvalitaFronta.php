@@ -55,10 +55,19 @@ function kvalita_render_chat_block($entity_id, $typ, $title, array $history, $is
         <button type="button" class="kf-chat-head kf-chat-toggle">
             <i class="glyphicon glyphicon-comment"></i> <?= htmlspecialchars($title) ?>
             <span class="badge"><?= $cnt ?></span>
-            <?= $unread > 0 ? historie_unread_badge_html($unread) : '' ?>
             <i class="glyphicon glyphicon-chevron-down kf-chat-chevron pull-right"></i>
         </button>
         <div class="kf-chat-panel">
+            <?php if ($unread > 0): ?>
+            <div class="hist-thread-tools kf-chat-tools">
+                <?= historie_unread_badge_html($unread) ?>
+                <span class="hist-unread-label">nepřečtené</span>
+                <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit nepřečtené jako přečtené"
+                        data-req-id="<?= $req_id ?>" data-offer-id="<?= $offer_id ?>">
+                    <i class="glyphicon glyphicon-eye-open"></i> označit přečtené
+                </button>
+            </div>
+            <?php endif; ?>
             <div class="kf-chat-log">
                 <?php if ($cnt === 0): ?>
                     <div class="kf-chat-empty text-muted">Zatím žádné zprávy.</div>
@@ -70,10 +79,6 @@ function kvalita_render_chat_block($entity_id, $typ, $title, array $history, $is
                     }
                 endif; ?>
             </div>
-            <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit nepřečtené jako přečtené"
-                    data-req-id="<?= $req_id ?>" data-offer-id="<?= $offer_id ?>">
-                <i class="glyphicon glyphicon-eye-open"></i> označit přečtené
-            </button>
             <div class="kf-chat-compose chat-flex-container">
                 <button type="button" class="btn btn-link btn-inline-comment kf-chat-urg"
                         data-id="<?= $entity_id ?>" data-type="<?= htmlspecialchars($typ) ?>" data-urgent="1"

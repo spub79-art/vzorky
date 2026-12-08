@@ -11,13 +11,17 @@ if (!defined('STATUS_NABIDKA_ODLOZENO')) {
 if (!defined('STATUS_TEST1_OK')) {
     define('STATUS_TEST1_OK', 16);
 }
+/** Fyzický vzorek u vývoje (opsáno z etikety) — čeká na Nákup dohnat cenu/TDS. */
+if (!defined('STATUS_VZOREK_MA')) {
+    define('STATUS_VZOREK_MA', 17);
+}
 
 /**
  * Statusy nabídky v 1. fázi (výběr / cena).
- * „Bez ceny“ zůstává vlevo, dokud nákup nedoplní cenu → stav 2 (CENA OK).
+ * „Bez ceny“ a „VZOREK MÁME“ zůstávají vlevo, dokud nákup nedoplní nabídku.
  */
 function nabidkaFaze1Statusy() {
-    return [2, STATUS_NABIDKA_BEZ_CENY];
+    return [2, STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA];
 }
 
 /** Má tabulka nabídek sloupec dodací lhůty? */
@@ -497,6 +501,7 @@ function nabidka_parse_file_flags($seznam_souboru) {
 /** Pořadí nabídky ve workflow (pro odhad dokončených kroků). */
 function nabidka_workflow_status_rank($st) {
     static $map = [
+        STATUS_VZOREK_MA => 5,
         14 => 10,
         2 => 20,
         9 => 25,
@@ -873,6 +878,8 @@ function nabidka_workflow_for_offer(array $off) {
         $subtitle = $delegace
             ? '↪ ' . wf_delegace_dept_label($off['wf_delegace_komu'] ?? '')
             : 'čeká CENA OK';
+    } elseif ($st == STATUS_VZOREK_MA) {
+        $subtitle = 'vzorek máme';
     } elseif ($st == STATUS_NABIDKA_BEZ_CENY) {
         $subtitle = 'bez ceny';
     } elseif ($cena_ok_qty !== null) {

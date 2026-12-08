@@ -52,6 +52,15 @@ if ($force_create == 0) {
 
 // Zjištění identity a role
 $zadavatel_jmeno = is_array($_SESSION['username']) ? $_SESSION['username'][0] : ($_SESSION['username'] ?? 'Neznámý');
+$loginname = (string)($_SESSION['loginname'] ?? '');
+$is_kamila = ($loginname === 'kamila')
+    || (stripos($zadavatel_jmeno, 'Kamila Much') !== false);
+
+// Výjimka: Kamila zakládá za Terezu — viditelně přiznat obě
+$za_terezu = $is_kamila && !empty($_POST['za_terezu']);
+if ($za_terezu) {
+    $zadavatel_jmeno = 'Tereza Havrlandová — zadala Kamila Muchová';
+}
 $zadavatel_jmeno_db = mysqli_real_escape_string($conn, $zadavatel_jmeno);
 
 $zadavatel_role = 'cumil';
@@ -60,6 +69,10 @@ if (!empty($_SESSION['portfolio'])) $zadavatel_role = 'portfolio';
 if (!empty($_SESSION['orders'])) $zadavatel_role = 'orders';
 if (!empty($_SESSION['kvalita'])) $zadavatel_role = 'kvalita';
 if (!empty($_SESSION['adm'])) $zadavatel_role = 'adm';
+// Za Terezu = vývojový požadavek (Tereza je vývoj), i když Kamila má roli nákup
+if ($za_terezu) {
+    $zadavatel_role = 'vyvoj';
+}
 
 $sql = "INSERT INTO pozadavky (id_surovina, id_status, bio, vegan, bezlepek, kosher, halal, priorita, Mnozstvi, mj, poznamka, datumPozadavek, zadavatel_role, zadavatel_jmeno) 
         VALUES ($id_surovina, 1, $bio, $vegan, $bezlepek, $kosher, $halal, $priorita, $mnozstvi, '$mj', '$poznamka', NOW(), '$zadavatel_role', '$zadavatel_jmeno_db')";
@@ -73,6 +86,10 @@ if (mysqli_query($conn, $sql)) {
     // První zápis do sjednocené historie požadavku
     $uid = $_SESSION['uid'] ?? 0;
     $log_text = "Požadavek založen (Priorita: " . ($priorita == 1 ? "Urgentní" : "Normální") . ").";
+    if ($za_terezu) {
+        $log_text = "Požadavek založen za Terezu Havrlandovou (zadala Kamila Muchová). Priorita: "
+            . ($priorita == 1 ? "Urgentní" : "Normální") . ".";
+    }
     $log_sql = "INSERT INTO historie_pozadavku (id_pozadavek, id_nabidka, typ_zaznamu, id_user, jmeno_user, text_hodnota) 
                 VALUES ($new_req_id, 0, 'zalozeni', $uid, '$zadavatel_jmeno_db', '$log_text')";
     mysqli_query($conn, $log_sql);

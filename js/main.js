@@ -278,8 +278,15 @@ $(document).ready(function() {
 
         if(!d) { sysAlert("Vyplňte prosím dodavatele.", "warning"); return; }
 
-        var bezCeny = (mode === 'add') && $('#mNNBezCeny').is(':checked');
-        if (mode === 'add' && !bezCeny && !c) { sysAlert("Zadejte cenu, nebo zaškrtněte „Zatím bez ceny“.", "warning"); return; }
+        var fromVzorek = $('#mNN').attr('data-from-vzorek') === '1';
+        var bezCeny = $('#mNNBezCeny').is(':checked') && (mode === 'add' || fromVzorek);
+        if (!bezCeny && !c) {
+            sysAlert(fromVzorek
+                ? "Zadejte cenu, nebo zaškrtněte „Zatím bez ceny“."
+                : (mode === 'add' ? "Zadejte cenu, nebo zaškrtněte „Zatím bez ceny“." : "Zadejte cenu."),
+                "warning");
+            return;
+        }
 
         var finalNote = $('#mNNPozn').val().trim();
         var dopravaVal = $('#mNNDoprava').val();

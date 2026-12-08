@@ -59,6 +59,13 @@ function digest_offer_workflow($st, $has_spec, $has_lab) {
             $dept_next['vyvoj'] = 'Schválit cenu (CENA OK)';
             $kontext_short = 'čeká Nákup · bez ceny';
             break;
+        case 17:
+            $actor = 'nakup';
+            $actor_label = 'Nákup';
+            $dept_actions['nakup'] = 'Dohnat nabídku k fyzickému vzorku (cena / TDS)';
+            $dept_next['vyvoj'] = 'Po doplnění ceny: CENA OK';
+            $kontext_short = 'čeká Nákup · VZOREK MÁME';
+            break;
         case 12:
             $actor = 'kvalita';
             $actor_label = 'Kvalita';

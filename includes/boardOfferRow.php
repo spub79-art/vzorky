@@ -52,7 +52,7 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
         $needs_action = true;
     } elseif ($can_nakup) {
         // Bez ceny zůstává v 1. fázi — zvýraznit tam (doplnit cenu / TDS)
-        if ($filter_phase == 1 && $p_status_id == STATUS_NABIDKA_BEZ_CENY) $needs_action = true;
+        if ($filter_phase == 1 && in_array($p_status_id, [STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA], true)) $needs_action = true;
         if ($filter_phase == 2 && ((in_array($p_status_id, [3]) && !$has_spec) || in_array($p_status_id, [9, 8]))) $needs_action = true;
         if (!$has_lab && in_array($p_status_id, [12, 13, 10, 4, 8, 11])) $needs_action = true;
     } elseif ($is_quality) {
@@ -202,7 +202,9 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
 
                     $finalni_all_in = $cena_v_czk + $dopravne;
 
-                    if ($p_status_id == STATUS_NABIDKA_BEZ_CENY): ?>
+                    if ($p_status_id == STATUS_VZOREK_MA): ?>
+                        <span class="offer-price" style="color: #16a085; font-style: italic;" title="Fyzický vzorek — nákup dožene cenu">vzorek máme</span>
+                    <?php elseif ($p_status_id == STATUS_NABIDKA_BEZ_CENY): ?>
                         <span class="offer-price" style="color: #8e44ad; font-style: italic;" title="Cena bude doplněna později">bez ceny</span>
                     <?php else:
                         $price_title = 'Cena do receptury vč. dopravy (CZK/MJ)';
@@ -223,8 +225,30 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                     <?php if ((float)$p_moq_qty > 0): ?>
                         <div class="offer-moq" title="Minimální objednací množství dodavatele"><i class="glyphicon glyphicon-scale"></i> MOQ: <?= htmlspecialchars($p_moq_qty) ?>&nbsp;<?= htmlspecialchars($p_moq_mj) ?></div>
                     <?php endif; ?>
+                    <?php
+                    $etiketa = trim((string)($p['nazev_na_etikete'] ?? ''));
+                    $expirace = trim((string)($p['expirace'] ?? ''));
+                    if ($expirace === '0000-00-00') {
+                        $expirace = '';
+                    }
+                    if ($etiketa !== '' || ($p_sarze !== '' && $p_status_id == STATUS_VZOREK_MA) || $expirace !== ''): ?>
+                        <div class="offer-etiketa" style="font-size:11px;color:#0e6655;margin-top:2px;" title="Opsáno z fyzického vzorku">
+                            <i class="glyphicon glyphicon-tag"></i>
+                            <?php if ($etiketa !== ''): ?>
+                                <?= htmlspecialchars($etiketa) ?>
+                            <?php endif; ?>
+                            <?php if ($p_sarze !== ''): ?>
+                                <?= $etiketa !== '' ? ' · ' : '' ?>LOT <?= htmlspecialchars($p_sarze) ?>
+                            <?php endif; ?>
+                            <?php if ($expirace !== ''): ?>
+                                <?= ($etiketa !== '' || $p_sarze !== '') ? ' · ' : '' ?>exp. <?= date('j.n.Y', strtotime($expirace)) ?>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($p_status_id == 2): ?>
                         <div class="offer-poptavka offer-poptavka-pending" title="Množství zadá vývoj při schválení ceny"><i class="glyphicon glyphicon-time"></i> Poptávka: po CENA OK</div>
+                    <?php elseif ($p_status_id == STATUS_VZOREK_MA): ?>
+                        <div class="offer-poptavka offer-poptavka-pending" title="Nákup dožene cenu a dokumentaci"><i class="glyphicon glyphicon-time"></i> Čeká Nákup: dohnat nabídku</div>
                     <?php elseif ($p_status_id == STATUS_NABIDKA_BEZ_CENY): ?>
                         <div class="offer-poptavka offer-poptavka-pending" title="Množství až po doplnění a schválení ceny"><i class="glyphicon glyphicon-time"></i> Poptávka: po doplnění ceny</div>
                     <?php elseif ($p_poptavka_qty !== null): ?>
@@ -237,7 +261,18 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
 
             <?php if (function_exists('wf_delegace_banner_html')) echo wf_delegace_banner_html($p); ?>
 
+            <?php
+            $off_unread = (int)($p['_unread'] ?? 0);
+            $off_req_id_early = (int)($p['_req_id'] ?? 0);
+            if ($off_req_id_early <= 0 && !empty($history_off[0]['id_pozadavek'])) {
+                $off_req_id_early = (int)$history_off[0]['id_pozadavek'];
+            }
+            if (!function_exists('historie_unread_badge_html')) {
+                include_once(__DIR__ . '/historie_cteni_helpers.php');
+            }
+            ?>
             <div class="offer-status-row">
+                <span class="offer-status-label">
                 <?php
                 switch($p_status_id) {
                     case 8: echo '<b class="text-success"><i class="glyphicon glyphicon-ok-circle"></i> TDS SCHVÁLENO VŠEMI</b>'; break;
@@ -246,6 +281,7 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                     case STATUS_NABIDKA_ODLOZENO: echo '<b class="text-muted"><i class="glyphicon glyphicon-pause"></i> ODLOŽENO K LEDU</b>'; break;
                     case 9: echo '<b class="text-warning">NÁKUP: DOPLNIT DOKUMENTACI</b>'; break;
                     case 3: echo '<span class="text-info">Nákup: nahrát TDS (pak automaticky kvalitě)</span>'; break;
+                    case STATUS_VZOREK_MA: echo '<b style="color:#16a085;"><i class="glyphicon glyphicon-tag"></i> VZOREK MÁME — nákup dožene</b>'; break;
                     case STATUS_NABIDKA_BEZ_CENY: echo '<span style="color:#8e44ad;"><i class="glyphicon glyphicon-file"></i> Dokumentace bez ceny — nahrát TDS</span>'; break;
                     case 12: echo '<span class="text-primary"><i class="glyphicon glyphicon-search"></i> Kvalita: Kontrola TDS</span>'; break;
                     case 13: echo '<span class="text-primary"><i class="glyphicon glyphicon-apple"></i> Vývoj: Kontrola nutričních hodnot</span>'; break;
@@ -261,6 +297,18 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                     default: echo '<span class="text-muted">ID Statusu: '.$p_status_id.'</span>';
                 }
                 ?>
+                </span>
+                <?php if ($off_unread > 0): ?>
+                <span class="hist-thread-tools hist-thread-tools-inline"
+                      data-req-id="<?= $off_req_id_early ?>" data-offer-id="<?= $p_id ?>">
+                    <?= historie_unread_badge_html($off_unread) ?>
+                    <span class="hist-unread-label">nepřečtené</span>
+                    <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit nepřečtené jako přečtené"
+                            data-req-id="<?= $off_req_id_early ?>" data-offer-id="<?= $p_id ?>">
+                        <i class="glyphicon glyphicon-eye-open"></i> označit přečtené
+                    </button>
+                </span>
+                <?php endif; ?>
             </div>
 
             <?php if ($oof_preview): ?>
@@ -284,21 +332,10 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
             <?php endif; ?>
 
             <?php if (!empty($history_off)):
-                $off_unread = (int)($p['_unread'] ?? 0);
-                $off_req_id = (int)($p['_req_id'] ?? ($history_off[0]['id_pozadavek'] ?? 0));
-                if (!function_exists('historie_unread_badge_html')) {
-                    include_once(__DIR__ . '/historie_cteni_helpers.php');
-                }
+                $off_req_id = $off_req_id_early;
                 ?>
                 <div class="offer-comments-wrapper hist-thread<?= $off_unread > 0 ? ' has-unread' : '' ?>"
                      data-req-id="<?= $off_req_id ?>" data-offer-id="<?= $p_id ?>" data-unread="<?= $off_unread ?>">
-                    <div class="hist-thread-tools">
-                        <?= historie_unread_badge_html($off_unread) ?>
-                        <button type="button" class="btn btn-xs btn-link btn-mark-hist-read hist-mark-read-btn" title="Označit nepřečtené jako přečtené"
-                                data-req-id="<?= $off_req_id ?>" data-offer-id="<?= $p_id ?>">
-                            <i class="glyphicon glyphicon-eye-open"></i> označit přečtené
-                        </button>
-                    </div>
                     <?php
                     $current_uid = $_SESSION['uid'] ?? 0;
                     foreach ($history_off as $h) {

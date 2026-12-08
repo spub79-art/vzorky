@@ -317,7 +317,8 @@ function collectAddRequestPayload() {
         zakaznici: $('#mAddReqZakaznici').val() || [],
         produkty: $('#mAddReqProdukty').length ? ($('#mAddReqProdukty').val() || []) : [],
         krabice: $('#mAddReqKrabice').length && $('#mAddReqKrabice').is(':checked') ? 1 : 0,
-        krabice_poznamka: $('#mAddReqKrabiceNote').length ? ($('#mAddReqKrabiceNote').val() || '') : ''
+        krabice_poznamka: $('#mAddReqKrabiceNote').length ? ($('#mAddReqKrabiceNote').val() || '') : '',
+        za_terezu: $('#mAddReqZaTerezu').length && $('#mAddReqZaTerezu').is(':checked') ? 1 : 0
     };
 }
 
@@ -333,6 +334,10 @@ function resetAddRequestForm() {
     if ($('#mAddReqKrabice').length) {
         $('#mAddReqKrabice').prop('checked', false);
         $('#mAddReqKrabiceNote').val('').hide();
+    }
+    // Kamila: výchozí znovu „za Terezu“
+    if ($('#mAddReqZaTerezu').length) {
+        $('#mAddReqZaTerezu').prop('checked', true);
     }
 }
 
@@ -929,9 +934,12 @@ $(document).ready(function() {
 
     $(document).on('click', '.btn-edit-offer', function() {
         var b = $(this);
-        $('#mNN').attr('data-mode', 'edit');
-        $('#mNN .modal-title').html('<i class="glyphicon glyphicon-pencil"></i> Upravit nabídku');
-        $('#mNNSave').text('ULOŽIT ZMĚNY').addClass('btn-warning').removeClass('btn-primary');
+        var fromVzorek = String(b.data('from-vzorek') || '0') === '1';
+        $('#mNN').attr('data-mode', 'edit').attr('data-from-vzorek', fromVzorek ? '1' : '0');
+        $('#mNN .modal-title').html(fromVzorek
+            ? '<i class="glyphicon glyphicon-share-alt"></i> Dohnat nabídku (VZOREK MÁME)'
+            : '<i class="glyphicon glyphicon-pencil"></i> Upravit nabídku');
+        $('#mNNSave').text(fromVzorek ? 'DOHNAT / ULOŽIT' : 'ULOŽIT ZMĚNY').addClass('btn-warning').removeClass('btn-primary');
         $('#mNNId').val(b.data('id'));
         $('#mNNDod').val(b.data('dodavatel')).trigger('change');
         $('#mNNCena').val(b.data('cena'));
@@ -940,15 +948,21 @@ $(document).ready(function() {
         $('#mNNMoqMj').val(b.data('moq-mj'));
         $('#mNNPozn').val('');
         if (b.data('moq-qty') !== "") $('#mNNMoqMjWrapper').show(); else $('#mNNMoqMjWrapper').hide();
-        $('#mNNBezCenyWrapper').hide();
-        $('#mNNCena').prop('disabled', false);
+        if (fromVzorek) {
+            $('#mNNBezCeny').prop('checked', false);
+            $('#mNNBezCenyWrapper').show();
+            toggleMNNBezCeny();
+        } else {
+            $('#mNNBezCenyWrapper').hide();
+            $('#mNNCena').prop('disabled', false);
+        }
         $('#mNN').data('pending-dopravne', b.data('dopravne'));
         $('#mNN').data('pending-lhuta', b.data('lhuta'));
         $('#mNN').modal('show');
     });
 
     $(document).on('click', '.btn-add-offer', function() {
-        $('#mNN').attr('data-mode', 'add').data('pending-dopravne', null).data('pending-lhuta', null);
+        $('#mNN').attr('data-mode', 'add').attr('data-from-vzorek', '0').data('pending-dopravne', null).data('pending-lhuta', null);
         $('#mNN .modal-title').html('<i class="glyphicon glyphicon-plus"></i> Nová nabídka');
         $('#mNNSave').text('Uložit nabídku').addClass('btn-primary').removeClass('btn-warning');
         $('#mNNId').val($(this).data('id'));
@@ -960,6 +974,82 @@ $(document).ready(function() {
         $('#mNNBezCenyWrapper').show();
         toggleMNNBezCeny();
         $('#mNN').modal('show');
+    });
+
+    $(document).on('click', '.btn-add-sample-offer', function() {
+        var $b = $(this);
+        var reqId = $b.data('id');
+        var sur = $b.attr('data-sur') || $b.data('sur') || '';
+        $('#mSampleReqId').val(reqId);
+        $('#mSampleReqName').text(sur || '—');
+        $('#mSampleReqNum').text(reqId ? ('#' + reqId) : '');
+
+        var certDefs = [
+            { key: 'bio', cls: 'badge-bio', icon: 'glyphicon-leaf', label: 'BIO' },
+            { key: 'vegan', cls: 'badge-vegan', icon: 'glyphicon-apple', label: 'Vegan' },
+            { key: 'bezlepek', cls: 'badge-bezlepek', icon: 'glyphicon-grain', label: 'Bezlepek' },
+            { key: 'kosher', cls: 'badge-kosher', icon: '', label: 'Kosher' },
+            { key: 'halal', cls: 'badge-halal', icon: '', label: 'Halal' }
+        ];
+        var html = '';
+        certDefs.forEach(function(c) {
+            if (String($b.attr('data-' + c.key) || $b.data(c.key) || '0') === '1') {
+                html += '<span class="badge-modern ' + c.cls + '" style="font-size:13px;padding:6px 10px;">'
+                    + (c.icon ? '<i class="glyphicon ' + c.icon + '"></i> ' : '')
+                    + c.label + '</span>';
+            }
+        });
+        if (html) {
+            $('#mSampleCerts').html(html);
+            $('#mSampleCertsWrap').show();
+            $('#mSampleCertsNone').hide();
+        } else {
+            $('#mSampleCerts').empty();
+            $('#mSampleCertsWrap').hide();
+            $('#mSampleCertsNone').show();
+        }
+
+        $('#mSampleNazev, #mSampleSarze, #mSampleExpirace, #mSamplePozn').val('');
+        if (typeof $.fn.select2 !== 'undefined') {
+            if (!$('#mSampleDod').hasClass('select2-hidden-accessible')) {
+                $('#mSampleDod').select2({
+                    dropdownParent: $('#mSampleOffer'),
+                    tags: true,
+                    placeholder: 'Napište nebo vyberte…',
+                    allowClear: true
+                });
+            }
+        }
+        $('#mSampleDod').val('').trigger('change');
+        $('#mSampleOffer').modal('show');
+    });
+
+    $('#mSampleSave').on('click', function() {
+        var id = $('#mSampleReqId').val();
+        var d = ($('#mSampleDod').val() || '').trim();
+        var nazev = ($('#mSampleNazev').val() || '').trim();
+        if (!d) { sysAlert('Zadejte dodavatele z etikety.', 'warning'); return; }
+        if (!nazev) { sysAlert('Zadejte přesný název na obalu.', 'warning'); return; }
+        var btn = $(this).prop('disabled', true).text('Ukládám…');
+        $.post('includes/ajax_add_sample_offer.php', {
+            id_pozadavek: id,
+            dodavatel_raw: d,
+            nazev_na_etikete: nazev,
+            sarze: $('#mSampleSarze').val() || '',
+            expirace: $('#mSampleExpirace').val() || '',
+            poznamka: $('#mSamplePozn').val() || ''
+        }, function(r) {
+            btn.prop('disabled', false).text('ULOŽIT VZOREK MÁME');
+            if ((r || '').trim() === 'OK') {
+                $('#mSampleOffer').modal('hide');
+                safeReload();
+            } else {
+                sysAlert(r || 'Chyba uložení.', 'danger');
+            }
+        }).fail(function() {
+            btn.prop('disabled', false).text('ULOŽIT VZOREK MÁME');
+            sysAlert('Síťová chyba.', 'danger');
+        });
     });
 
     function toggleMNNBezCeny() {
@@ -1877,6 +1967,14 @@ $(document).ready(function() {
 
         $thread.removeClass('has-unread').attr('data-unread', '0');
         $thread.find('.hist-unread-badge').remove();
+        // Inline tools u status řádku nabídky (mimo .hist-thread)
+        var oid = parseInt($thread.attr('data-offer-id') || nid || 0, 10);
+        var $offer = $thread.closest('.offer-row');
+        if ($offer.length) {
+            $offer.find('.hist-thread-tools-inline').remove();
+        } else if (oid > 0) {
+            $('.hist-thread-tools-inline[data-offer-id="' + oid + '"]').remove();
+        }
         var $card = $thread.closest('.req-card');
         if ($card.length && !$card.find('.hist-thread.has-unread').length) {
             $card.removeClass('has-unread-chat');
@@ -1884,7 +1982,7 @@ $(document).ready(function() {
         var $kf = $thread.closest('.kf-chat');
         if ($kf.length) {
             $kf.removeClass('has-unread');
-            $kf.find('.hist-unread-badge').remove();
+            $kf.find('.hist-unread-badge, .kf-chat-tools').remove();
         }
 
         if (opts.skipPost) return;
@@ -1927,14 +2025,25 @@ $(document).ready(function() {
         e.stopPropagation();
         var $btn = $(this);
         var $thread = $btn.closest('.hist-thread, .offer-comments-wrapper, .offer-sys-msg-container, .kf-chat');
+        if (!$thread.length) {
+            var oid = parseInt($btn.attr('data-offer-id') || 0, 10);
+            var rid = parseInt($btn.attr('data-req-id') || 0, 10);
+            if (oid > 0) {
+                $thread = $('.hist-thread[data-offer-id="' + oid + '"]').first();
+            }
+            if (!$thread.length && rid > 0) {
+                $thread = $('.hist-thread[data-req-id="' + rid + '"][data-offer-id="0"]').first();
+            }
+            if (!$thread.length) {
+                $thread = $btn.closest('.offer-row').find('.hist-thread').first();
+            }
+        }
         if ($thread.length) {
             if (!$thread.attr('data-req-id')) {
                 $thread.attr('data-req-id', $btn.attr('data-req-id') || 0);
                 $thread.attr('data-offer-id', $btn.attr('data-offer-id') || 0);
             }
             markHistoryThreadRead($thread);
-        } else {
-            markHistoryThreadRead($btn);
         }
     });
 

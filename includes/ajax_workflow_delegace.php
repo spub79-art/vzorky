@@ -106,7 +106,7 @@ if (!$od) {
 }
 
 $vyvoj_stavy = [2, 13, 11, 10, 4];
-$nakup_stavy = [3, STATUS_NABIDKA_BEZ_CENY, 9, 8, 12, 13];
+$nakup_stavy = [3, STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA, 9, 8, 12, 13];
 $kvalita_stavy = [12];
 
 $allowed = false;
