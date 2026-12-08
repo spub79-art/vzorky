@@ -466,9 +466,31 @@ function nabidkaPotrebujePoptavku($status_id) {
     return in_array((int)$status_id, [3, 4, 6, 8, 9, 10, 11, 12, 13]);
 }
 
-/** Vývoj schválil cenu tlačítkem CENA OK (množství vzorku). */
-function nabidkaMaCenuSchvalenouVyvojem($pozadovane_mnozstvi) {
-    return formatPozadovaneMnozstvi($pozadovane_mnozstvi) !== null;
+/**
+ * Vývoj schválil cenu (CENA OK).
+ * Preferuje bránu cena_ok / stav; množství vzorku už není důkaz schválení
+ * (hodí se až k objednání / 2. testu).
+ *
+ * @param array|string|null $arg řádek nabídky, nebo legacy string pozadovane_mnozstvi
+ */
+function nabidkaMaCenuSchvalenouVyvojem($arg) {
+    if (is_array($arg)) {
+        if (function_exists('nabidka_gates_from_row')) {
+            $g = nabidka_gates_from_row($arg);
+            if (!empty($g['cena_ok'])) {
+                return true;
+            }
+        }
+        $st = (int)($arg['id_status'] ?? 0);
+        // Po CENA OK typicky status 3+ (ne čeká na cenu / VZOREK MÁME / bez ceny)
+        if ($st === 3 || ($st >= 8 && !in_array($st, [14, 17, 5, 7, 15], true)) || $st === 12 || $st === 13 || $st === 9 || $st === 16 || $st === 4 || $st === 10 || $st === 11 || $st === 6) {
+            if ((float)($arg['cena_nabidka'] ?? 0) > 0) {
+                return true;
+            }
+        }
+        return formatPozadovaneMnozstvi($arg['pozadovane_mnozstvi'] ?? '') !== null;
+    }
+    return formatPozadovaneMnozstvi($arg) !== null;
 }
 
 /** Kam se vrátit po doplnění dokumentace (status 9). */
@@ -592,7 +614,7 @@ function nabidka_out_of_flow(array $p) {
         return [
             'code' => 'lab_bez_coa',
             'title' => 'V labu chybí COA',
-            'hint' => 'COA (+ šarže) je doporučené před TEST 2 OK. TEST 1 OK (malý test) jde i bez COA.',
+            'hint' => 'COA (+ šarže) doplňte, až budete mít dokument.',
         ];
     }
     $coa_ok = array_key_exists('coa_schvaleno', $p) ? !empty($p['coa_schvaleno']) : true;

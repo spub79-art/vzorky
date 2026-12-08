@@ -1227,7 +1227,8 @@ $(document).ready(function() {
     });
 
     $('#mQNSave').on('click', function() {
-        var qty = $('#mQNQty').val().trim(); if(!qty) { sysAlert("Zadejte požadované množství.", "warning"); return; }
+        // Množství u CENA OK nepovinné — hodí se až k objednání / 2. testu
+        var qty = $('#mQNQty').val().trim();
         var btn = $(this); btn.prop('disabled', true).text('Ukládám...');
         $.post('includes/update_status_nabidka.php', { id: $('#mQNId').val(), status: $('#mQNStatus').val(), qty: qty, poznamka: $('#mQNNote').val() }, function(r) {
             var msg = (typeof r === 'string') ? r.trim() : '';
@@ -1603,11 +1604,41 @@ $(document).ready(function() {
     });
 
     // --- Nahrávání souborů a zobrazení ---
-    $(document).on('click', '.btn-open-files-modal', function(e) {
-        e.preventDefault();
+    function openOfferFilesModal(offerId) {
         $('#mOfferFilesContent').html('<div style="text-align:center; color:#999; padding: 20px;"><i class="glyphicon glyphicon-refresh spinning"></i> Načítám seznam...</div>');
         $('#mOfferFiles').modal('show');
-        $.post('includes/ajax_offer_files_modal.php', { id: $(this).data('id') }, function(data) { $('#mOfferFilesContent').html(data); }).fail(function() { $('#mOfferFilesContent').html('<div class="alert alert-danger">Chyba při načítání souborů ze serveru.</div>'); });
+        $.post('includes/ajax_offer_files_modal.php', { id: offerId }, function(data) { $('#mOfferFilesContent').html(data); }).fail(function() { $('#mOfferFilesContent').html('<div class="alert alert-danger">Chyba při načítání souborů ze serveru.</div>'); });
+    }
+
+    $(document).on('click', '.btn-open-files-modal', function(e) {
+        e.preventDefault();
+        openOfferFilesModal($(this).data('id'));
+    });
+
+    // Žlutý TDS/COA s výhradami — title na hover + malý modal s textem
+    $(document).on('click', '.btn-show-vyhrady', function(e) {
+        e.preventDefault();
+        var $el = $(this);
+        var kind = $el.attr('data-vyhrady-kind') || 'TDS';
+        var txt = $el.attr('data-vyhrady') || '';
+        var offerId = $el.data('id');
+        var safe = $('<div>').text(txt).html().replace(/\n/g, '<br>');
+        if (typeof ensureSystemModal === 'function') ensureSystemModal();
+        $('#mSystemAlertHeader').css('background-color', '#f0ad4e');
+        $('#mSystemAlertTitle').html('<i class="glyphicon glyphicon-exclamation-sign"></i> ' + kind + ' s výhradami');
+        $('#mSystemAlertBody').html('<div style="text-align:left;font-size:13px;line-height:1.45;">' + (safe || '<em class="text-muted">Bez detailu.</em>') + '</div>');
+        $('#mSystemAlertFooter').html(
+            '<div style="display:flex;gap:8px;">' +
+            '<button type="button" class="btn btn-default" data-dismiss="modal" style="flex:1;border-radius:8px;font-weight:bold;">Zavřít</button>' +
+            '<button type="button" class="btn btn-primary btn-vyhrady-open-files" data-id="' + offerId + '" style="flex:1;border-radius:8px;font-weight:bold;">Soubory</button>' +
+            '</div>'
+        );
+        $('#mSystemAlert').modal('show');
+    });
+
+    $(document).on('click', '.btn-vyhrady-open-files', function() {
+        var id = $(this).data('id');
+        $('#mSystemAlert').one('hidden.bs.modal', function() { openOfferFilesModal(id); }).modal('hide');
     });
 
     $(document).on('click', '.btn-toggle-upload', function(e) { e.preventDefault(); $('#upload' + $(this).data('target')).slideToggle(); $('#btnDoUpload').slideDown(); });

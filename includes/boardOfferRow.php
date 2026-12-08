@@ -104,13 +104,39 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
     $wf_lhuta = (int)($p['dodaci_lhuta_dny'] ?? 0);
     $wf_attrs = "class='offer-file-badge is-dashed btn-wf' data-id='$p_id' data-status='".($p_status_id == 9 ? $wf_return_st : 'no_change')."' data-upload='1' data-sarze='".htmlspecialchars($p_sarze)."' data-files='".htmlspecialchars($p_files_str)."' data-lhuta='$wf_lhuta'";
 
+    $vyhrady_txt = trim((string)($p['kvalita_vyhrady_text'] ?? ''));
+    $coa_vyhrady_txt = trim((string)($p['coa_vyhrady_text'] ?? ''));
+    $tds_vyhrady = ($vyhrady_txt !== '' && !$is_rejected);
+    $coa_vyhrady = ($coa_vyhrady_txt !== '' && !$is_rejected);
+    $tds_title = $tds_vyhrady
+        ? ('TDS s výhradami: ' . $vyhrady_txt)
+        : ($has_spec ? 'Zobrazit soubory' : 'Nahrát TDS');
+    $coa_title = $coa_vyhrady
+        ? ('COA s výhradami: ' . $coa_vyhrady_txt)
+        : ($has_lab ? 'Zobrazit soubory' : 'Nahrát COA');
+    $tds_title_esc = htmlspecialchars($tds_title, ENT_QUOTES);
+    $coa_title_esc = htmlspecialchars($coa_title, ENT_QUOTES);
+    $tds_warn_cls = $tds_vyhrady ? ' is-vyhrady' : '';
+    $coa_warn_cls = $coa_vyhrady ? ' is-vyhrady' : '';
+    $tds_warn_style = $tds_vyhrady
+        ? "color:#8a6d3b; border-color:#e6c87a; background-color:#fcf8e3;"
+        : "color:#337ab7; border-color:#337ab7; background-color:#eef5fa;";
+    $coa_warn_style = $coa_vyhrady
+        ? "color:#8a6d3b; border-color:#e6c87a; background-color:#fcf8e3;"
+        : "color:#d9534f; border-color:#d9534f; background-color:#fdf0f0;";
+
+    $vyhrady_attr_tds = $tds_vyhrady ? " data-vyhrady-kind='TDS' data-vyhrady=\"" . htmlspecialchars($vyhrady_txt, ENT_QUOTES) . "\"" : '';
+    $vyhrady_attr_coa = $coa_vyhrady ? " data-vyhrady-kind='COA' data-vyhrady=\"" . htmlspecialchars($coa_vyhrady_txt, ENT_QUOTES) . "\"" : '';
+    $tds_click_cls = $tds_vyhrady ? 'btn-show-vyhrady' : 'btn-open-files-modal';
+    $coa_click_cls = $coa_vyhrady ? 'btn-show-vyhrady' : 'btn-open-files-modal';
+
     $tds_badge = $has_spec
-        ? "<a href='#' class='offer-file-badge btn-open-files-modal' data-id='$p_id' style='color:#337ab7; border-color:#337ab7; background-color:#eef5fa;' title='Zobrazit soubory'><i class='glyphicon glyphicon-file'></i> TDS</a>"
-        : ($show_manage ? "<span $wf_attrs style='color:#999; border-color:#ccc;' title='Nahrát TDS'><i class='glyphicon glyphicon-open'></i> TDS</span>" : "<span class='offer-file-badge is-dashed' style='color:#ccc; border-color:#eee;'><i class='glyphicon glyphicon-file'></i> TDS</span>");
+        ? "<a href='#' class='offer-file-badge {$tds_click_cls}{$tds_warn_cls}' data-id='$p_id'{$vyhrady_attr_tds} style='{$tds_warn_style}' title='{$tds_title_esc}'><i class='glyphicon glyphicon-file'></i> TDS" . ($tds_vyhrady ? " <i class='glyphicon glyphicon-exclamation-sign'></i>" : '') . "</a>"
+        : ($show_manage ? "<span $wf_attrs style='color:#999; border-color:#ccc;' title='{$tds_title_esc}'><i class='glyphicon glyphicon-open'></i> TDS</span>" : "<span class='offer-file-badge is-dashed' style='color:#ccc; border-color:#eee;'><i class='glyphicon glyphicon-file'></i> TDS</span>");
 
     $coa_badge = $has_lab
-        ? "<a href='#' class='offer-file-badge btn-open-files-modal' data-id='$p_id' style='color:#d9534f; border-color:#d9534f; background-color:#fdf0f0;' title='Zobrazit soubory'><i class='glyphicon glyphicon-file'></i> COA</a>"
-        : ($show_manage ? "<span $wf_attrs style='color:#999; border-color:#ccc;' title='Nahrát COA'><i class='glyphicon glyphicon-open'></i> COA</span>" : "<span class='offer-file-badge is-dashed' style='color:#ccc; border-color:#eee;'><i class='glyphicon glyphicon-file'></i> COA</span>");
+        ? "<a href='#' class='offer-file-badge {$coa_click_cls}{$coa_warn_cls}' data-id='$p_id'{$vyhrady_attr_coa} style='{$coa_warn_style}' title='{$coa_title_esc}'><i class='glyphicon glyphicon-file'></i> COA" . ($coa_vyhrady ? " <i class='glyphicon glyphicon-exclamation-sign'></i>" : '') . "</a>"
+        : ($show_manage ? "<span $wf_attrs style='color:#999; border-color:#ccc;' title='{$coa_title_esc}'><i class='glyphicon glyphicon-open'></i> COA</span>" : "<span class='offer-file-badge is-dashed' style='color:#ccc; border-color:#eee;'><i class='glyphicon glyphicon-file'></i> COA</span>");
 
     $other_badge = (count($other_files) > 0)
         ? "<a href='#' class='offer-file-badge btn-open-files-modal' data-id='$p_id' style='color:#777; border-color:#999;' title='Ostatní soubory'><i class='glyphicon glyphicon-paperclip'></i></a>" : "";
@@ -166,21 +192,6 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                         <?= $tds_badge ?>
                         <?= $coa_badge ?>
                         <?= $other_badge ?>
-                        <?php
-                        $vyhrady_txt = trim((string)($p['kvalita_vyhrady_text'] ?? ''));
-                        if ($vyhrady_txt !== '' && !$is_rejected):
-                        ?>
-                            <span class="badge-modern badge-vyhrady" title="<?= htmlspecialchars($vyhrady_txt) ?>">
-                                <i class="glyphicon glyphicon-exclamation-sign"></i> TDS s výhradami
-                            </span>
-                        <?php endif;
-                        $coa_vyhrady_txt = trim((string)($p['coa_vyhrady_text'] ?? ''));
-                        if ($coa_vyhrady_txt !== '' && !$is_rejected):
-                        ?>
-                            <span class="badge-modern badge-vyhrady" title="<?= htmlspecialchars($coa_vyhrady_txt) ?>">
-                                <i class="glyphicon glyphicon-exclamation-sign"></i> COA s výhradami
-                            </span>
-                        <?php endif; ?>
                     </div>
                 </div>
                 <div class="offer-price-box" style="text-align: right;">
@@ -318,16 +329,6 @@ function renderOfferRow($p, $is_adm, $can_nakup, $is_vyvoj, $is_quality, $filter
                         <?= htmlspecialchars($oof_preview['title']) ?>
                     </div>
                     <div class="offer-out-of-flow-hint"><?= htmlspecialchars($oof_preview['hint']) ?></div>
-                </div>
-            <?php elseif (nabidkaMaVzorekDorazeny($p) && in_array($p_status_id, [10, 4], true)): ?>
-                <div style="font-size:11px;color:#27ae60;margin:4px 0;">
-                    <i class="glyphicon glyphicon-inbox"></i> Vzorek fyzicky dorazil <?= date('j.n.Y', strtotime($p['vzorek_dorazil'])) ?>
-                </div>
-            <?php endif; ?>
-
-            <?php if (!$has_lab && in_array($p_status_id, [8, 11, 10, 4]) && !($oof_preview && ($oof_preview['code'] ?? '') === 'lab_bez_coa')): ?>
-                <div class="offer-alert" style="background:#fcf8e3;border-color:#faebcc;color:#8a6d3b;">
-                    <i class="glyphicon glyphicon-info-sign"></i> Chybí COA — u malého testu volitelné, k výrobnímu doporučené
                 </div>
             <?php endif; ?>
 

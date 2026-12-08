@@ -16,6 +16,7 @@ if (empty($_SESSION['username'])) {
 include_once __DIR__ . '/db_connect.php';
 include_once __DIR__ . '/permissions.php';
 include_once __DIR__ . '/boardFunctions.php';
+include_once __DIR__ . '/nabidka_gates.php';
 include_once __DIR__ . '/kvalita_fronta_helpers.php';
 include_once __DIR__ . '/telegram.php';
 
@@ -108,6 +109,12 @@ if ($action === 'approve' || $action === 'approve_vyhrady') {
     }
 
     mysqli_query($conn, "UPDATE pozadavky_nabidky SET coa_schvaleno = 1, updated_at = NOW()$set_extra WHERE id = $id");
+    if (function_exists('nabidka_brana_set') && nabidka_brana_tables_ready($conn)) {
+        nabidka_brana_set($conn, $id, 'coa_ok', [
+            'id_user' => $_SESSION['uid'] ?? null,
+            'duvod' => $vyhrady_text !== '' ? 'COA OK s výhradami' : 'COA OK',
+        ]);
+    }
     $hist = $vyhrady_text !== ''
         ? ('Systémová akce: COA OK s výhradami: ' . $vyhrady_text)
         : 'Systémová akce: COA OK (šarže / rozbor schválen kvalitou)';

@@ -3,7 +3,11 @@ ob_start();
 session_start();
 include("db_connect.php");
 include_once("boardFunctions.php");
+include_once(__DIR__ . '/permissions.php');
 include_once(__DIR__ . '/nabidka_gates.php');
+if (function_exists('session_ensure_identity')) {
+    session_ensure_identity($conn);
+}
 
 $id = intval($_POST['id'] ?? 0);
 $status = $_POST['status'] ?? '';
@@ -45,27 +49,38 @@ if ($id > 0) {
         $id_surovina = $row_sur['id_surovina'] ?? 0;
     }
 
-    $gate_q = mysqli_query($conn, "SELECT id_status, cena_nabidka, pozadovane_mnozstvi, poznamka_cena FROM pozadavky_nabidky WHERE id = $id");
+    $gate_q = mysqli_query($conn, "SELECT * FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
     $gate_row = mysqli_fetch_assoc($gate_q) ?: [];
+    if ($gate_row && function_exists('nabidka_brana_attach')) {
+        $gate_row = nabidka_brana_attach($conn, $gate_row);
+    }
     $cur_st = (int)($gate_row['id_status'] ?? 0);
 
-    // Tvrdá brána: CENA OK (2→3) jen s cenou a množstvím
+    // CENA OK (2→3): stačí cena > 0; množství vzorku je nepovinné (hodí se až k objednání)
     if ((int)$status === 3) {
+        if (!function_exists('userCanCenaOk') || !userCanCenaOk()) {
+            ob_end_clean();
+            die('Schválení ceny jen vývoj / admin (nebo Kamila za Terezu).');
+        }
         if ((float)($gate_row['cena_nabidka'] ?? 0) <= 0) {
             ob_end_clean();
             die('Nelze schválit cenu: chybí cena. Nákup musí cenu doplnit.');
-        }
-        if ($qty === '' && !nabidkaMaCenuSchvalenouVyvojem($gate_row['pozadovane_mnozstvi'] ?? '')) {
-            ob_end_clean();
-            die('CENA OK vyžaduje zadání množství vzorku.');
         }
         if (!in_array($cur_st, [2, 9], true)) {
             ob_end_clean();
             die('Schválení ceny jen ze stavu „čeká na schválení ceny“.');
         }
-        if ($cur_st === 9 && !nabidkaMaCenuSchvalenouVyvojem($gate_row['pozadovane_mnozstvi'] ?? '')) {
+        if ($cur_st === 9 && !nabidkaMaCenuSchvalenouVyvojem($gate_row)) {
             ob_end_clean();
             die('Nejdřív musí vývoj schválit cenu (CENA OK).');
+        }
+        // Audit: Kamila schvaluje jménem Terezy
+        if (function_exists('userIsKamilaZaTerezu') && userIsKamilaZaTerezu()
+            && empty($_SESSION['vyvoj']) && empty($_SESSION['adm'])) {
+            $poznamka_vstup = ($poznamka_vstup !== '' ? $poznamka_vstup . ' · ' : '')
+                . 'Systémová akce: CENA OK za Terezu Havrlandovou (schválila Kamila Muchová)';
+            $nova_poznamka = "\n⚙️ Systém: [{$kdo} - {$datum_dnes}]: {$poznamka_vstup}";
+            $poznamka_final = mysqli_real_escape_string($conn, $nova_poznamka);
         }
     }
 
@@ -75,9 +90,9 @@ if ($id > 0) {
             ob_end_clean();
             die('Nejdřív doplnit cenu a nechat schválit vývojem (CENA OK).');
         }
-        if (!nabidkaMaCenuSchvalenouVyvojem($gate_row['pozadovane_mnozstvi'] ?? '')) {
+        if (!nabidkaMaCenuSchvalenouVyvojem($gate_row)) {
             ob_end_clean();
-            die('Nejdřív musí vývoj schválit cenu (CENA OK) — chybí požadované množství.');
+            die('Nejdřív musí vývoj schválit cenu (CENA OK).');
         }
         if (!in_array($cur_st, [3, 9], true)) {
             ob_end_clean();
@@ -91,7 +106,7 @@ if ($id > 0) {
             ob_end_clean();
             die('Schválení kvality jen ze stavu kontroly TDS.');
         }
-        if (!nabidkaMaCenuSchvalenouVyvojem($gate_row['pozadovane_mnozstvi'] ?? '')) {
+        if (!nabidkaMaCenuSchvalenouVyvojem($gate_row)) {
             ob_end_clean();
             die('Nejdřív musí vývoj schválit cenu (CENA OK).');
         }
@@ -107,9 +122,9 @@ if ($id > 0) {
             ob_end_clean();
             die('Nelze pokračovat: chybí cena. Nákup musí doplnit cenu a vývoj ji schválit (CENA OK).');
         }
-        if (!nabidkaMaCenuSchvalenouVyvojem($gate_row['pozadovane_mnozstvi'] ?? '')) {
+        if (!nabidkaMaCenuSchvalenouVyvojem($gate_row)) {
             ob_end_clean();
-            die('Nelze pokračovat: chybí množství ze schválení ceny. Vývoj musí nejdřív dát CENA OK.');
+            die('Nelze pokračovat: chybí CENA OK od vývoje.');
         }
     }
 
@@ -126,6 +141,15 @@ if ($id > 0) {
     // Návrat z DOPLNIT: zapamatovat, odkud jsme přišli (12 nebo 13)
     if ((int)$status === 9 && in_array($cur_st, [12, 13], true)) {
         $poznamka_final .= mysqli_real_escape_string($conn, "\n[WF_RETURN:$cur_st]");
+    }
+
+    // TEST 2 OK jen po TEST 1 OK (nelze přeskočit)
+    if ((int)$status === 6) {
+        $g_chk = nabidka_brana_load($conn, $id, $gate_row);
+        if (empty($g_chk['test1_ok'])) {
+            ob_end_clean();
+            die('Nejdřív TEST 1 OK — finální TEST 2 OK až potom.');
+        }
     }
 
     // 1. AKTUALIZACE NABÍDKY
@@ -154,19 +178,42 @@ if ($id > 0) {
     if ($status !== 'no_change') {
         $new_st_gate = (int)$status;
         $uid_gate = !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : null;
+        $duvod_map = [
+            3 => 'CENA OK',
+            13 => 'TDS / KVALITA OK',
+            8 => 'Nutri / senzorika OK',
+            11 => 'Objednáno',
+            STATUS_TEST1_OK => 'TEST 1 OK',
+            6 => 'TEST 2 OK',
+        ];
+        if ($new_st_gate === 3 && function_exists('userIsKamilaZaTerezu') && userIsKamilaZaTerezu()
+            && empty($_SESSION['vyvoj']) && empty($_SESSION['adm'])) {
+            $duvod_map[3] = 'CENA OK za Terezu (Kamila Muchová)';
+        }
 
-        if ($new_st_gate === 3 && nabidka_brana_tables_ready($conn)) {
-            $set_r = nabidka_brana_set($conn, $id, 'cena_ok', [
-                'id_user' => $uid_gate,
-                'duvod' => 'CENA OK',
-            ]);
-            if (empty($set_r['ok'])) {
-                ob_end_clean();
-                $why = $set_r['reason'] ?? 'fail';
-                if ($why === 'rule_fail') {
-                    die('Nelze CENA OK — cena nesplňuje pravidlo brány (' . ($set_r['rule'] ?? '') . ').');
+        if (nabidka_brana_tables_ready($conn)) {
+            $kod_set = nabidka_brana_kod_for_status($new_st_gate);
+            $duvod_br = $duvod_map[$new_st_gate] ?? ('status ' . $new_st_gate);
+            if ($kod_set) {
+                $set_r = nabidka_brana_set($conn, $id, $kod_set, [
+                    'id_user' => $uid_gate,
+                    'duvod' => $duvod_br,
+                ]);
+                if ($new_st_gate === 3 && empty($set_r['ok'])) {
+                    ob_end_clean();
+                    $why = $set_r['reason'] ?? 'fail';
+                    if ($why === 'rule_fail') {
+                        die('Nelze CENA OK — cena nesplňuje pravidlo brány (' . ($set_r['rule'] ?? '') . ').');
+                    }
+                    die('Nelze CENA OK — brána se nepodařila nastavit (' . $why . ').');
                 }
-                die('Nelze CENA OK — brána se nepodařila nastavit (' . $why . ').');
+            }
+            // Dorazilo / test ve 3. fázi — vzorek_dorazil
+            if (in_array($new_st_gate, [10, 4, STATUS_TEST1_OK, 6], true)) {
+                nabidka_brana_set($conn, $id, 'vzorek_dorazil', [
+                    'id_user' => $uid_gate,
+                    'duvod' => $duvod_br,
+                ]);
             }
         }
 

@@ -111,7 +111,7 @@ function nabidka_gates_from_row(array $off) {
 
     // Vrstva C: přednačtené kódy z vazby ($off['_brany'] = ['cena_ok' => true, ...])
     if (!empty($off['_brany']) && is_array($off['_brany'])) {
-        foreach (['cena_ok', 'tds_ok', 'nutri_ok', 'objednano', 'test1_ok'] as $gate) {
+        foreach (['cena_ok', 'tds_ok', 'nutri_ok', 'objednano', 'vzorek_dorazil', 'coa_ok', 'test1_ok', 'test2_ok'] as $gate) {
             if (array_key_exists($gate, $off['_brany'])) {
                 $derived[$gate] = !empty($off['_brany'][$gate]);
             }
@@ -119,6 +119,32 @@ function nabidka_gates_from_row(array $off) {
     }
 
     return $derived;
+}
+
+/** Výchozí mapa kódů bran (vše false). */
+function nabidka_brana_empty_map() {
+    return [
+        'cena_ok' => false,
+        'tds_ok' => false,
+        'nutri_ok' => false,
+        'objednano' => false,
+        'vzorek_dorazil' => false,
+        'coa_ok' => false,
+        'test1_ok' => false,
+        'test2_ok' => false,
+    ];
+}
+
+/** gate_* sloupec pro dual-write (jen existující dočasné). */
+function nabidka_brana_gate_col($kod) {
+    static $map = [
+        'cena_ok' => 'gate_cena_ok',
+        'tds_ok' => 'gate_tds_ok',
+        'nutri_ok' => 'gate_nutri_ok',
+        'objednano' => 'gate_objednano',
+        'test1_ok' => 'gate_test1_ok',
+    ];
+    return $map[$kod] ?? null;
 }
 
 /** Existují relační tabulky bran? */
@@ -145,13 +171,7 @@ function nabidka_brana_tables_ready($conn) {
  * @return array<string,bool>
  */
 function nabidka_brana_load($conn, $offer_id, array $off = []) {
-    $out = [
-        'cena_ok' => false,
-        'tds_ok' => false,
-        'nutri_ok' => false,
-        'objednano' => false,
-        'test1_ok' => false,
-    ];
+    $out = nabidka_brana_empty_map();
     $offer_id = (int)$offer_id;
     if ($offer_id <= 0 || !nabidka_brana_tables_ready($conn)) {
         return $out;
@@ -189,6 +209,75 @@ function nabidka_brana_attach($conn, array $off) {
     }
     $off['_brany'] = nabidka_brana_load($conn, $id, $off);
     return $off;
+}
+
+/**
+ * Batch: připoj `_brany` ke všem nabídkám v poli (1 SQL).
+ * @param array<int,array> $offers keyed by offer id nebo list
+ * @return array stejná struktura
+ */
+function nabidka_brana_attach_many($conn, array $offers) {
+    if (empty($offers) || !nabidka_brana_tables_ready($conn)) {
+        return $offers;
+    }
+    $by_id = [];
+    $ids = [];
+    foreach ($offers as $k => $off) {
+        $id = (int)($off['id'] ?? 0);
+        if ($id <= 0) {
+            continue;
+        }
+        $ids[] = $id;
+        $by_id[$id] = $k;
+    }
+    if (empty($ids)) {
+        return $offers;
+    }
+    $ids = array_values(array_unique($ids));
+    $in = implode(',', $ids);
+    foreach ($ids as $id) {
+        $k = $by_id[$id];
+        $offers[$k]['_brany'] = nabidka_brana_empty_map();
+    }
+    $sql = "SELECT b.id_nabidka, d.kod, d.rule_kod
+            FROM nabidka_brana b
+            JOIN nabidka_brana_def d ON d.id = b.id_brana AND d.aktivni = 1
+            WHERE b.id_nabidka IN ($in)";
+    $q = mysqli_query($conn, $sql);
+    while ($q && ($row = mysqli_fetch_assoc($q))) {
+        $id = (int)$row['id_nabidka'];
+        if (!isset($by_id[$id])) {
+            continue;
+        }
+        $k = $by_id[$id];
+        $kod = (string)$row['kod'];
+        if (!isset($offers[$k]['_brany'][$kod])) {
+            $offers[$k]['_brany'][$kod] = false;
+        }
+        if (nabidka_brana_rule_ok($row['rule_kod'] ?? null, $offers[$k])) {
+            $offers[$k]['_brany'][$kod] = true;
+        }
+    }
+    return $offers;
+}
+
+/**
+ * Mapování workflow status → kód brány (explicitní set s logem).
+ * @return string|null
+ */
+function nabidka_brana_kod_for_status($status) {
+    $st = (int)$status;
+    $map = [
+        3 => 'cena_ok',
+        13 => 'tds_ok',
+        8 => 'nutri_ok',
+        11 => 'objednano',
+        10 => 'vzorek_dorazil',
+        4 => 'vzorek_dorazil',
+        STATUS_TEST1_OK => 'test1_ok',
+        6 => 'test2_ok',
+    ];
+    return $map[$st] ?? null;
 }
 
 /**
@@ -308,16 +397,10 @@ function nabidka_brana_set($conn, $offer_id, $kod, array $opts = []) {
     }
     nabidka_brana_log_write($conn, $offer_id, $id_brana, 'set', $user_id, $duvod, $snap);
 
-    // Dual-write gate_* 
-    $col = [
-        'cena_ok' => 'gate_cena_ok',
-        'tds_ok' => 'gate_tds_ok',
-        'nutri_ok' => 'gate_nutri_ok',
-        'objednano' => 'gate_objednano',
-        'test1_ok' => 'gate_test1_ok',
-    ];
-    if (isset($col[$kod]) && nabidka_gates_has_columns($conn)) {
-        mysqli_query($conn, 'UPDATE pozadavky_nabidky SET ' . $col[$kod] . " = 1 WHERE id = $offer_id");
+    // Dual-write gate_* (jen dočasné sloupce)
+    $col = nabidka_brana_gate_col($kod);
+    if ($col && nabidka_gates_has_columns($conn)) {
+        mysqli_query($conn, "UPDATE pozadavky_nabidky SET $col = 1 WHERE id = $offer_id");
     }
 
     return ['ok' => true];
@@ -347,15 +430,9 @@ function nabidka_brana_clear($conn, $offer_id, $kod, array $opts = []) {
     mysqli_query($conn, "DELETE FROM nabidka_brana WHERE id_nabidka = $offer_id AND id_brana = $id_brana");
     nabidka_brana_log_write($conn, $offer_id, $id_brana, 'clear', $user_id, $duvod, $snap);
 
-    $col = [
-        'cena_ok' => 'gate_cena_ok',
-        'tds_ok' => 'gate_tds_ok',
-        'nutri_ok' => 'gate_nutri_ok',
-        'objednano' => 'gate_objednano',
-        'test1_ok' => 'gate_test1_ok',
-    ];
-    if (isset($col[$kod]) && nabidka_gates_has_columns($conn)) {
-        mysqli_query($conn, 'UPDATE pozadavky_nabidky SET ' . $col[$kod] . " = 0 WHERE id = $offer_id");
+    $col = nabidka_brana_gate_col($kod);
+    if ($col && nabidka_gates_has_columns($conn)) {
+        mysqli_query($conn, "UPDATE pozadavky_nabidky SET $col = 0 WHERE id = $offer_id");
     }
 
     return ['ok' => true];
@@ -419,16 +496,83 @@ function nabidka_can(array $off, $action, array $perms = []) {
             return $can_nakup && $g['vzorek_mame'] && !$g['ko'] && !$g['led'];
 
         case 'cena_ok':
-            // Vývoj / admin: má cenu, ne KO/led, ještě není platné cena_ok
-            $is_vyvoj = !empty($perms['is_vyvoj']) || !empty($_SESSION['vyvoj']);
-            $is_adm = !empty($perms['is_adm']) || !empty($_SESSION['adm']);
-            if (!$is_vyvoj && !$is_adm) {
+            // Vývoj / admin / Kamila za Terezu: má cenu, ne KO/led, ještě není platné cena_ok
+            $can_cena = !empty($perms['is_vyvoj']) || !empty($perms['is_adm'])
+                || !empty($_SESSION['vyvoj']) || !empty($_SESSION['adm'])
+                || (function_exists('userCanCenaOk') && userCanCenaOk())
+                || (function_exists('userIsKamilaZaTerezu') && userIsKamilaZaTerezu());
+            if (!$can_cena) {
                 return false;
             }
             if ($g['ko'] || $g['led'] || $g['cena_ok']) {
                 return false;
             }
             return !empty($g['has_price']);
+
+        case 'tds_ok':
+            $is_kvalita = !empty($perms['is_kvalita']) || !empty($_SESSION['kvalita']);
+            $is_adm = !empty($perms['is_adm']) || !empty($_SESSION['adm']);
+            if (!$is_kvalita && !$is_adm) {
+                return false;
+            }
+            if ($g['ko'] || $g['led'] || $g['tds_ok']) {
+                return false;
+            }
+            return !empty($g['cena_ok']) && !empty($g['has_tds']);
+
+        case 'nutri_ok':
+            $is_vyvoj = !empty($perms['is_vyvoj']) || !empty($_SESSION['vyvoj']);
+            $is_adm = !empty($perms['is_adm']) || !empty($_SESSION['adm']);
+            if (!$is_vyvoj && !$is_adm) {
+                return false;
+            }
+            if ($g['ko'] || $g['led'] || $g['nutri_ok']) {
+                return false;
+            }
+            return !empty($g['tds_ok']) && !empty($g['has_tds']);
+
+        case 'order':
+            if (!$can_nakup) {
+                return false;
+            }
+            if ($g['ko'] || $g['led'] || $g['objednano']) {
+                return false;
+            }
+            return !empty($g['nutri_ok']);
+
+        case 'mark_dorazil':
+            $is_vyvoj = !empty($perms['is_vyvoj']) || !empty($_SESSION['vyvoj']);
+            $is_adm = !empty($perms['is_adm']) || !empty($_SESSION['adm']);
+            if (!$is_vyvoj && !$is_adm) {
+                return false;
+            }
+            if ($g['ko'] || $g['led'] || $g['test2_ok'] || $g['vzorek_dorazil']) {
+                return false;
+            }
+            return true;
+
+        case 'test1_ok':
+            $is_vyvoj = !empty($perms['is_vyvoj']) || !empty($_SESSION['vyvoj']);
+            $is_adm = !empty($perms['is_adm']) || !empty($_SESSION['adm']);
+            if (!$is_vyvoj && !$is_adm) {
+                return false;
+            }
+            if ($g['ko'] || $g['led'] || $g['test1_ok'] || $g['test2_ok']) {
+                return false;
+            }
+            return !empty($g['vzorek_dorazil']) && !empty($g['objednano']);
+
+        case 'test2_ok':
+            $is_vyvoj = !empty($perms['is_vyvoj']) || !empty($_SESSION['vyvoj']);
+            $is_adm = !empty($perms['is_adm']) || !empty($_SESSION['adm']);
+            if (!$is_vyvoj && !$is_adm) {
+                return false;
+            }
+            if ($g['ko'] || $g['led'] || $g['test2_ok']) {
+                return false;
+            }
+            // Finální test až po TEST 1 — ne rovnou po dorazil
+            return !empty($g['test1_ok']);
 
         default:
             return false;
@@ -641,7 +785,9 @@ function nabidka_gates_sync_from_status($conn, $offer_id, $new_status) {
         'tds_ok' => ($rank >= 50),
         'nutri_ok' => ($rank >= 60),
         'objednano' => ($rank >= 70),
-        'test1_ok' => ($st === STATUS_TEST1_OK || $rank >= 90),
+        'vzorek_dorazil' => in_array($st, [10, 4, STATUS_TEST1_OK, 6], true) || $rank >= 80,
+        'test1_ok' => ($st === STATUS_TEST1_OK || $st === 6 || $rank >= 90),
+        'test2_ok' => ($st === 6),
     ];
 
     // Relační vazby: monotónní set (nesnižovat tds/nutri při CENA OK), clear jen cena_ok při návratu na 2

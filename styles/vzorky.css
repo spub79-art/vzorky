@@ -316,10 +316,35 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 .offer-actions-col .btn { font-size: 8px; padding: 2px 0; }
 .offer-actions-col .btn-wf-direct, .offer-actions-col .btn-prompt-qty-note, .offer-actions-col .btn-wf-check { font-size: 9px; font-weight: bold; }
 
-.offer-files-row { display: flex; gap: 4px; margin-top: 5px; align-items: center; flex-wrap: wrap; }
-.offer-file-badge { font-size: 9px; display: inline-flex; align-items: center; gap: 2px; text-decoration: none; padding: 1px 4px; border-radius: 2px; background: #fcfcfc; border-width: 1px; border-style: solid; }
+.offer-files-row { display: flex; gap: 4px; margin-top: 5px; align-items: center; flex-wrap: nowrap; }
+.offer-file-badge { font-size: 9px; display: inline-flex; align-items: center; gap: 2px; text-decoration: none; padding: 1px 4px; border-radius: 2px; background: #fcfcfc; border-width: 1px; border-style: solid; white-space: nowrap; }
 .offer-file-badge.is-dashed { border-style: dashed; cursor: pointer; background: #fff; }
+.offer-file-badge.is-vyhrady { font-weight: 700; cursor: help; }
 .offer-file-badge:hover { opacity: 0.8; text-decoration: none; }
+
+.offer-dorazil-icon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 2px 0;
+    padding: 3px 8px 3px 6px;
+    color: #27ae60;
+    font-size: 13px;
+    line-height: 1;
+}
+.offer-dorazil-icon .glyphicon-inbox { font-size: 14px; }
+.offer-dorazil-check {
+    position: absolute;
+    right: 1px;
+    bottom: 0;
+    font-size: 9px;
+    color: #1e8449;
+    background: #fff;
+    border-radius: 50%;
+    line-height: 1;
+    padding: 0 1px;
+}
 
 /* =========================================
    POZNÁMKY NA KARTIČCE (ROZBALOVÁNÍ - AKORDEON ZOOM PRO OBA CHATY)

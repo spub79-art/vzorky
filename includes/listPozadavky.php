@@ -93,10 +93,18 @@ if (!empty($req_ids)) {
                 WHERE pn.id_pozadavek IN ($ids_str)";
 
     $res_off = mysqli_query($conn, $sql_off);
+    $offs_flat = [];
     if ($res_off) {
         while ($off = mysqli_fetch_assoc($res_off)) {
-            $pozadavky[$off['id_pozadavek']]['nabidky_pole'][] = $off;
+            $offs_flat[] = $off;
         }
+    }
+    if (!empty($offs_flat) && function_exists('nabidka_brana_attach_many')) {
+        include_once __DIR__ . '/nabidka_gates.php';
+        $offs_flat = nabidka_brana_attach_many($conn, $offs_flat);
+    }
+    foreach ($offs_flat as $off) {
+        $pozadavky[$off['id_pozadavek']]['nabidky_pole'][] = $off;
     }
 }
 
@@ -695,12 +703,12 @@ if ($show_kvalita_fronta) {
                                     </button>
                                     <?php endif; ?>
                                     <?php if ($can_nakup_minus && !$is_total_cancel): ?>
-                                    <button class="btn btn-sm btn-block btn-add-sample-offer" data-id="<?= $row['id'] ?>"
+                                    <button class="btn btn-xs btn-link btn-add-sample-offer" data-id="<?= $row['id'] ?>"
                                             data-sur="<?= htmlspecialchars($row['surovina_nazev']) ?>"
                                             data-bio="<?= (int)$row['bio'] ?>" data-vegan="<?= (int)$row['vegan'] ?>"
                                             data-bezlepek="<?= (int)$row['bezlepek'] ?>" data-kosher="<?= (int)$row['kosher'] ?>"
                                             data-halal="<?= (int)$row['halal'] ?>"
-                                            style="background:#16a085;border-color:#138d75;color:#fff;margin-top:4px;">
+                                            style="color:#16a085;">
                                         <i class="glyphicon glyphicon-tag"></i> ZAPSAT VZOREK Z ETIKETY
                                     </button>
                                     <?php endif; ?>
@@ -718,12 +726,12 @@ if ($show_kvalita_fronta) {
                                         </button>
                                     <?php endif; ?>
                                     <?php if ($can_nakup_minus): ?>
-                                        <button class="btn btn-sm btn-block btn-add-sample-offer" data-id="<?= $row['id'] ?>"
+                                        <button class="btn btn-xs btn-link btn-add-sample-offer" data-id="<?= $row['id'] ?>"
                                                 data-sur="<?= htmlspecialchars($row['surovina_nazev']) ?>"
                                                 data-bio="<?= (int)$row['bio'] ?>" data-vegan="<?= (int)$row['vegan'] ?>"
                                                 data-bezlepek="<?= (int)$row['bezlepek'] ?>" data-kosher="<?= (int)$row['kosher'] ?>"
                                                 data-halal="<?= (int)$row['halal'] ?>"
-                                                style="background:#16a085;border-color:#138d75;color:#fff;margin-top:4px;">
+                                                style="color:#16a085;">
                                             <i class="glyphicon glyphicon-tag"></i> ZAPSAT VZOREK Z ETIKETY
                                         </button>
                                     <?php endif; ?>
@@ -732,12 +740,12 @@ if ($show_kvalita_fronta) {
                                         <?= $is_postponed ? 'Požadavek je odložen (Čeká se na lepší časy).' : ($is_total_cancel ? 'Požadavek byl zrušen.' : 'Čeká se na vložení nabídky...') ?>
                                     </div>
                                     <?php if ($can_nakup_minus && !$is_total_cancel && !$is_postponed): ?>
-                                        <button class="btn btn-sm btn-block btn-add-sample-offer" data-id="<?= $row['id'] ?>"
+                                        <button class="btn btn-xs btn-link btn-add-sample-offer" data-id="<?= $row['id'] ?>"
                                                 data-sur="<?= htmlspecialchars($row['surovina_nazev']) ?>"
                                                 data-bio="<?= (int)$row['bio'] ?>" data-vegan="<?= (int)$row['vegan'] ?>"
                                                 data-bezlepek="<?= (int)$row['bezlepek'] ?>" data-kosher="<?= (int)$row['kosher'] ?>"
                                                 data-halal="<?= (int)$row['halal'] ?>"
-                                                style="background:#16a085;border-color:#138d75;color:#fff;margin-top:4px;">
+                                                style="color:#16a085;">
                                             <i class="glyphicon glyphicon-tag"></i> ZAPSAT VZOREK Z ETIKETY
                                         </button>
                                     <?php endif; ?>

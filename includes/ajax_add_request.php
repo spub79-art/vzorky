@@ -52,9 +52,8 @@ if ($force_create == 0) {
 
 // Zjištění identity a role
 $zadavatel_jmeno = is_array($_SESSION['username']) ? $_SESSION['username'][0] : ($_SESSION['username'] ?? 'Neznámý');
-$loginname = (string)($_SESSION['loginname'] ?? '');
-$is_kamila = ($loginname === 'kamila')
-    || (stripos($zadavatel_jmeno, 'Kamila Much') !== false);
+include_once(__DIR__ . '/permissions.php');
+$is_kamila = function_exists('userIsKamilaZaTerezu') && userIsKamilaZaTerezu();
 
 // Výjimka: Kamila zakládá za Terezu — viditelně přiznat obě
 $za_terezu = $is_kamila && !empty($_POST['za_terezu']);

@@ -385,12 +385,13 @@ if ($need_fetch) {
                 <input type="hidden" id="mQNStatus">
 
                 <div class="form-group">
-                    <label class="small text-muted label-uppercase">Požadované množství vzorku ⚖️</label>
-                    <input type="text" id="mQNQty" class="form-control input-modern" placeholder="např. 1 kg nebo 500 ml">
+                    <label class="small text-muted label-uppercase">Požadované množství vzorku ⚖️ <span class="text-muted" style="font-weight:normal;text-transform:none;">(nepovinné teď)</span></label>
+                    <input type="text" id="mQNQty" class="form-control input-modern" placeholder="Až k objednání / 2. testu — např. 1 kg">
+                    <p class="help-block" style="font-size:11px;margin:4px 0 0;color:#888;">U 1. testu často stačí senzorika; množství dává smysl spíš před objednáním fyzického vzorku.</p>
                 </div>
 
                 <div class="form-group">
-                    <label class="small text-muted label-uppercase">Instrukce pro nákup ✉️</label>
+                    <label class="small text-muted label-uppercase">Instrukce pro nákup ✉️ <span class="text-muted" style="font-weight:normal;text-transform:none;">(nepovinné)</span></label>
                     <textarea id="mQNNote" class="form-control textarea-modern" rows="3" placeholder="Poznámka k objednávce vzorku..."></textarea>
                 </div>
             </div>
@@ -504,8 +505,7 @@ if ($need_fetch) {
 
                 <?php
                 // Jednorázová výjimka: Kamila zakládá za Terezu — viditelně „Tereza — zadala Kamila“
-                $can_za_terezu = (isset($_SESSION['loginname']) && $_SESSION['loginname'] === 'kamila')
-                    || (isset($_SESSION['username']) && stripos((string)$_SESSION['username'], 'Kamila Much') !== false);
+                $can_za_terezu = function_exists('userIsKamilaZaTerezu') && userIsKamilaZaTerezu();
                 if ($can_za_terezu): ?>
                 <div class="form-group box-modern" style="background:#f5eef8;border:1px solid #8e44ad;padding:10px 12px;border-radius:4px;">
                     <label class="checkbox-inline" style="font-weight:bold;padding-left:0;">
@@ -679,7 +679,6 @@ if ($need_fetch) {
                 <input type="hidden" id="mQualMode" value="ok">
                 <div id="mQualBodyOk">
                     <p style="margin:0;font-size:13px;">Potvrdit, že TDS je v pořádku z hlediska kvality?</p>
-                    <p class="text-muted" style="margin:8px 0 0;font-size:11px;">Šarži (LOT) doplníte až u COA ve Správě — u TDS ještě nemá smysl.</p>
                 </div>
                 <div id="mQualBodyVyhrady" style="display:none;">
                     <p style="margin:0 0 10px;font-size:13px;">Nezaškrtnuté body = výhrady. Ke každé napište krátký důvod:</p>

@@ -153,3 +153,22 @@ function userCanReclassifyOfferFiles() {
         || !empty($_SESSION['kvalita'])
         || !empty($_SESSION['vyvoj']);
 }
+
+/**
+ * Jednorázová výjimka: Kamila Muchová jedná za Terezu Havrlandovou
+ * (zakládání požadavků + CENA OK).
+ */
+function userIsKamilaZaTerezu() {
+    $login = strtolower(trim((string)($_SESSION['loginname'] ?? '')));
+    $jmeno = is_array($_SESSION['username'] ?? null)
+        ? (string)($_SESSION['username'][0] ?? '')
+        : (string)($_SESSION['username'] ?? '');
+    return ($login === 'kamila') || (stripos($jmeno, 'Kamila Much') !== false);
+}
+
+/** CENA OK: vývoj / admin, nebo Kamila za Terezu. */
+function userCanCenaOk() {
+    return !empty($_SESSION['adm'])
+        || !empty($_SESSION['vyvoj'])
+        || userIsKamilaZaTerezu();
+}

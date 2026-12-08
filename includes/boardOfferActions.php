@@ -2,6 +2,7 @@
 /**
  * Sdílené workflow tlačítka u nabídky (nástěnka + detail požadavku).
  */
+include_once __DIR__ . '/permissions.php';
 include_once __DIR__ . '/nabidka_gates.php';
 
 function offer_action_btn_class($layout) {
@@ -87,6 +88,19 @@ function renderOfferActionButtons(array $p, array $ctx) {
     $sib_active = (int)($p['_sib_active'] ?? 0);
     $can_led = ($is_vyvoj || $is_adm || $can_nakup || $is_quality);
 
+    // Brány pro oprávnění tlačítek (batch attach z nástěnky, jinak ad-hoc)
+    $conn_br = $GLOBALS['conn'] ?? null;
+    $off_g = $p;
+    if (empty($p['_brany']) && $conn_br && function_exists('nabidka_brana_attach')) {
+        $off_g = nabidka_brana_attach($conn_br, $p);
+    }
+    $gate_perms = [
+        'can_nakup' => $can_nakup,
+        'is_vyvoj' => $is_vyvoj,
+        'is_adm' => $is_adm,
+        'is_kvalita' => $is_quality,
+    ];
+
     ob_start();
     if ($layout === 'detail') {
         echo '<div class="rd-offer-wf-actions">';
@@ -125,7 +139,10 @@ function renderOfferActionButtons(array $p, array $ctx) {
         <?php endif; ?>
     <?php endif; ?>
 
-    <?php if (in_array($p_status_id, [10, 4, STATUS_TEST1_OK], true) && ($is_vyvoj || $is_adm)): ?>
+    <?php
+    $can_test1 = nabidka_can($off_g, 'test1_ok', $gate_perms);
+    $can_test2 = nabidka_can($off_g, 'test2_ok', $gate_perms);
+    if ($can_test1 || $can_test2): ?>
         <?php if (!$is_frozen && !$is_rejected): ?>
         <button class="<?= $btn ?> btn-default btn-postpone-offer" data-id="<?= $p_id ?>"
             title="Alternativa nejde do testu — schovat k ledu">
@@ -133,51 +150,42 @@ function renderOfferActionButtons(array $p, array $ctx) {
         </button>
         <?php endif; ?>
         <?php
-        $coa_ok = array_key_exists('coa_schvaleno', $p) ? !empty($p['coa_schvaleno']) : true;
+        $g_row = nabidka_gates_from_row($off_g);
+        $coa_ok = !empty($g_row['coa_ok']);
         $coa_warn = (!$has_lab || !$coa_ok) ? '1' : '0';
         ?>
-        <?php if (in_array($p_status_id, [10, 4], true)): ?>
+        <?php if ($can_test1): ?>
             <button class="<?= $btn ?> btn-info btn-wf-direct"
                 data-id="<?= $p_id ?>" data-status="<?= STATUS_TEST1_OK ?>" data-label="TEST 1 OK"
                 title="Malý / 1. test OK — zůstane ve 3. fázi (COA není povinné)">TEST 1 OK</button>
         <?php endif; ?>
+        <?php if ($can_test2): ?>
         <button class="<?= $btn ?> btn-success btn-wf-direct"
             data-id="<?= $p_id ?>" data-status="6" data-coa-warn="<?= $coa_warn ?>" data-label="TEST 2 OK"
             title="<?= $coa_warn === '1'
                 ? 'Finální TEST 2 OK — COA chybí / bez COA OK (varování)'
                 : 'Finální TEST 2 OK — uzavře požadavek' ?>">TEST 2 OK</button>
-        <?php if (!$has_lab): ?>
-            <span class="text-muted" style="font-size:10px;display:block;line-height:1.25;margin:2px 0 4px;">
-                COA chybí — u <strong>TEST 1 OK</strong> volitelné; u <strong>TEST 2 OK</strong> doporučené.
-            </span>
-        <?php elseif (!$coa_ok): ?>
-            <span class="text-muted" style="font-size:10px;display:block;line-height:1.25;margin:2px 0 4px;">
-                COA nahrané, čeká na <strong>COA OK</strong> od kvality.
-            </span>
         <?php endif; ?>
         <button class="<?= $btn ?> btn-danger btn-prompt-reason" data-id="<?= $p_id ?>" data-status="7">TEST KO</button>
     <?php endif; ?>
 
     <?php
-    // CENA OK: podle bran (má cenu, neplatné cena_ok), ne jen id_status==2
-    $conn_br = $GLOBALS['conn'] ?? null;
-    $off_for_cena = ($conn_br && function_exists('nabidka_brana_attach'))
-        ? nabidka_brana_attach($conn_br, $p)
-        : $p;
-    $can_cena_ok = function_exists('nabidka_can')
-        ? nabidka_can($off_for_cena, 'cena_ok', ['is_vyvoj' => $is_vyvoj, 'is_adm' => $is_adm])
-        : ($p_status_id == 2 && ($is_vyvoj || $is_adm));
+    $can_cena_ok = nabidka_can($off_g, 'cena_ok', $gate_perms);
     if ($can_cena_ok):
         $prefill_qty = trim((string)($p['pozadovane_mnozstvi'] ?? ''));
         $prefill_note = function_exists('nabidka_brana_last_human_note')
             ? nabidka_brana_last_human_note($poznamka_cena)
             : '';
+        $cena_ok_label = (function_exists('userIsKamilaZaTerezu') && userIsKamilaZaTerezu() && !$is_vyvoj && !$is_adm)
+            ? 'CENA OK (za Terezu)'
+            : 'CENA OK';
     ?>
         <button class="<?= $btn ?> btn-success btn-prompt-qty-note"
             data-id="<?= $p_id ?>"
             data-status="3"
             data-qty="<?= htmlspecialchars($prefill_qty, ENT_QUOTES) ?>"
-            data-note="<?= htmlspecialchars($prefill_note, ENT_QUOTES) ?>">CENA OK</button>
+            data-note="<?= htmlspecialchars($prefill_note, ENT_QUOTES) ?>"
+            title="<?= htmlspecialchars($cena_ok_label) ?>"><?= htmlspecialchars($cena_ok_label) ?></button>
         <?php if (empty($p['wf_delegace_komu']) || !function_exists('wf_delegace_is_active') || !wf_delegace_is_active($p)): ?>
         <button class="<?= $btn ?> btn-warning btn-wf-delegace" data-id="<?= $p_id ?>" data-komu="nakup" title="Cena/parametr — předat bez KO">
             <i class="glyphicon glyphicon-share-alt"></i> Předat — jiný důvod
@@ -205,9 +213,9 @@ function renderOfferActionButtons(array $p, array $ctx) {
     <?php endif; ?>
 
     <?php
-    // Kvalita: stav 12, nebo uvízlé CENA OK (3) s nahraným TDS (auto-předání neskoklo)
-    $quality_reviewable = ($is_quality || $is_adm) && $has_spec
-        && ($p_status_id == 12 || $p_status_id == 3);
+    // Kvalita: brána tds_ok (cena_ok + TDS), fallback uvízlé CENA OK (3) s TDS
+    $quality_reviewable = nabidka_can($off_g, 'tds_ok', $gate_perms)
+        || (($is_quality || $is_adm) && $has_spec && $p_status_id == 3);
     if ($quality_reviewable): ?>
         <?php if ($p_status_id == 3): ?>
         <div class="text-warning" style="font-size:9px; margin:2px 0; line-height:1.3;">
@@ -224,12 +232,15 @@ function renderOfferActionButtons(array $p, array $ctx) {
         <?php endif; ?>
     <?php endif; ?>
 
-    <?php if ($p_status_id == 13 && ($is_vyvoj || $is_adm) && $has_spec):
-        $has_poptavka = trim($p['pozadovane_mnozstvi'] ?? '') !== '';
+    <?php
+    $can_nutri = nabidka_can($off_g, 'nutri_ok', $gate_perms)
+        || ($p_status_id == 13 && ($is_vyvoj || $is_adm) && $has_spec);
+    if ($can_nutri):
+        $cena_schvalena = nabidkaMaCenuSchvalenouVyvojem($off_g);
         if ($vlozena_cena <= 0): ?>
         <button class="<?= $btn ?> btn-success btn-wf-nutri-deferred" data-id="<?= $p_id ?>">NUTRIČNÍ OK</button>
         <div class="text-muted" style="font-size:9px; margin:2px 0;">Bez ceny — vzorek až po doplnění ceny Nákupu</div>
-        <?php elseif (!$has_poptavka): ?>
+        <?php elseif (!$cena_schvalena): ?>
         <div class="text-danger" style="font-size:9px; margin:2px 0;">Chybí schválení ceny vývojem (CENA OK). Nákup doplní cenu → vývoj schválí.</div>
         <?php else: ?>
         <button class="<?= $btn ?> btn-success btn-wf-check" data-id="<?= $p_id ?>" data-status="8">NUTRIČNÍ OK</button>
@@ -242,7 +253,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
         <?php endif; ?>
     <?php endif; ?>
 
-    <?php if ($p_status_id == 8 && $can_nakup): ?>
+    <?php if (nabidka_can($off_g, 'order', $gate_perms)): ?>
         <?php if (nabidkaMaVzorekDorazeny($p)): ?>
         <button class="<?= $btn ?> btn-warning btn-wf-direct" data-id="<?= $p_id ?>" data-status="11"
             title="Vzorek už dorazil — po OBJEDNÁNO se rovnou posune na DORAZILO">
@@ -254,25 +265,30 @@ function renderOfferActionButtons(array $p, array $ctx) {
     <?php endif; ?>
 
     <?php
-    $can_mark_dorazil_base = ($is_vyvoj || $is_adm)
-        && !$is_rejected && !$is_frozen && $p_status_id !== 6
-        && !nabidkaMaVzorekDorazeny($p);
-    // Standardní CTA jen po OBJEDNÁNO; dřív jen diskrétní výjimka (mimo postup).
-    if ($can_mark_dorazil_base && $p_status_id === 11): ?>
+    $can_mark_dorazil_base = nabidka_can($off_g, 'mark_dorazil', $gate_perms);
+    $g_mark = nabidka_gates_from_row($off_g);
+    // Standardní CTA po objednání; dřív jen výjimka
+    if ($can_mark_dorazil_base && !empty($g_mark['objednano'])): ?>
         <button class="<?= $btn ?> btn-primary btn-mark-sample-arrived" data-id="<?= $p_id ?>"
             title="Fyzické dorazení vzorku po objednání">
             <i class="glyphicon glyphicon-inbox"></i> VZOREK DORAZIL
         </button>
-    <?php elseif ($can_mark_dorazil_base && !in_array($p_status_id, [10, 4], true)): ?>
+    <?php elseif ($can_mark_dorazil_base): ?>
         <button class="btn btn-xs btn-link btn-mark-sample-arrived" data-id="<?= $p_id ?>" data-early="1"
             style="padding:2px 4px;font-size:10px;color:#a94442;"
             title="Výjimka: zaznamená fyzické dorazení. Do 3. sloupce až po KVALITA OK (TDS).">
             <i class="glyphicon glyphicon-exclamation-sign"></i> Dorazilo předčasně
         </button>
-    <?php elseif (nabidkaMaVzorekDorazeny($p) && !$is_rejected && in_array($p_status_id, [10, 4, 6, 11], true)): ?>
-        <span class="label label-success" style="display:inline-block;margin:2px 0;font-size:10px;padding:4px 8px;"
-            title="Fyzicky dorazilo <?= htmlspecialchars(date('j.n.Y', strtotime($p['vzorek_dorazil']))) ?>">
-            <i class="glyphicon glyphicon-ok"></i> Vzorek dorazil <?= date('j.n.', strtotime($p['vzorek_dorazil'])) ?>
+    <?php elseif (!empty($g_mark['vzorek_dorazil']) && !$is_rejected):
+        $dorazil_date = (!empty($p['vzorek_dorazil']) && $p['vzorek_dorazil'] !== '0000-00-00')
+            ? date('j.n.Y', strtotime($p['vzorek_dorazil']))
+            : '';
+        $dorazil_title = $dorazil_date !== '' ? ('Vzorek dorazil ' . $dorazil_date) : 'Vzorek dorazil';
+        ?>
+        <span class="offer-dorazil-icon" title="<?= htmlspecialchars($dorazil_title) ?>"
+            aria-label="<?= htmlspecialchars($dorazil_title) ?>">
+            <i class="glyphicon glyphicon-inbox"></i>
+            <i class="glyphicon glyphicon-ok offer-dorazil-check"></i>
         </span>
     <?php endif; ?>
 

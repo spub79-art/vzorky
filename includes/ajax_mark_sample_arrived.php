@@ -12,6 +12,7 @@ if (empty($_SESSION['username'])) {
 include_once(__DIR__ . '/db_connect.php');
 include_once(__DIR__ . '/boardFunctions.php');
 include_once(__DIR__ . '/permissions.php');
+include_once(__DIR__ . '/nabidka_gates.php');
 
 $perms = loadSessionPermissions();
 $is_adm = !empty($perms['is_adm']);
@@ -51,6 +52,13 @@ if (nabidkaMaVzorekDorazeny($row)) {
 $result = nabidka_mark_vzorek_dorazil($conn, $row);
 if ($result === false) {
     die('Chyba při uložení.');
+}
+
+if (function_exists('nabidka_brana_set') && nabidka_brana_tables_ready($conn)) {
+    nabidka_brana_set($conn, $id, 'vzorek_dorazil', [
+        'id_user' => $_SESSION['uid'] ?? null,
+        'duvod' => 'VZOREK DORAZIL',
+    ]);
 }
 
 echo 'OK';

@@ -7,7 +7,8 @@ alwaysApply: true
 
 ## Deploy
 
-- Změny připravuj **pouze lokálně** v repozitáři. **Nenahrávat na SFTP** — nasazení (dev/prod) dělá uživatel sám.
+- Po relevantní změně kódu **automaticky nahrát na DEV** (`root@192.168.1.252` → `/DATA/docs/dev-vzorky/`, klíč `id_ed25519_www3`, po SCP `sed` CRLF).
+- **Ostrá / prod** (`/DATA/docs/vzorky/`) **nenahrávat**, dokud uživatel výslovně neřekne.
 
 ## Role vs. oprávnění k nákupu
 
@@ -16,7 +17,7 @@ alwaysApply: true
 - Rozšířený přístup k modulu Nákup: sloupec `users.nakup_pristup` + checkbox **Nák+** v administraci uživatelů.
 - Zápis fyzického vzorku z etikety: sloupec `users.nakup_minus` + checkbox **Nák−** (neplný Nákup). Migrace: `migrate_nakup_minus.sql`.
 - Stav nabídky **VZOREK MÁME** = `#17` (`STATUS_VZOREK_MA`) — 1. fáze; Nákup akcí **Dohnat nabídku** převede na `#2` (cena) nebo `#14` (bez ceny). Endpoint: `ajax_add_sample_offer.php`.
-- **Binární brány** nabídek (`includes/nabidka_gates.php`): oprávnění přes `nabidka_can` (ne výčet `id_status`). Cíl: číselník `nabidka_brana_def` + vazba `nabidka_brana` + log; dočasně i sloupce `gate_*`. Podmínky na def (`rule_kod`, např. `cena_gt_0`). Migrace: `migrate_nabidka_gates.sql`, `migrate_nabidka_brana.sql` (zatím DEV).
+- **Binární brány** nabídek (`includes/nabidka_gates.php`): oprávnění přes `nabidka_can` (ne výčet `id_status`). Číselník `nabidka_brana_def` + vazba `nabidka_brana` + log; dočasně i `gate_*`. Kódy: `cena_ok`, `tds_ok`, `nutri_ok`, `objednano`, `vzorek_dorazil`, `coa_ok`, `test1_ok`, `test2_ok`. Podmínky na def (`rule_kod`, např. `cena_gt_0`). Migrace: `migrate_nabidka_gates.sql`, `migrate_nabidka_brana.sql`, `migrate_nabidka_brana_full.sql` (zatím DEV).
 - V kódu používat `includes/permissions.php`:
   - `$can_nakup` / `userCanNakup()` / `requireNakupAccess()` pro **nákupní akce** (nabídky, dodavatelé, export…)
   - `$can_nakup_minus` / `userCanNakupMinus()` / `requireNakupMinusAccess()` pro **zápis vzorku z etikety** (ne claim, ne plný manage)
