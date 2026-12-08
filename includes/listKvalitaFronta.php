@@ -10,7 +10,14 @@ include_once(__DIR__ . '/permissions.php');
 $kf_has_col = isset($conn) && kvalita_has_checklist_column($conn);
 $kf_coa_has = isset($conn) && coa_has_columns($conn);
 $kf_items = kvalita_build_unified_fronta($pozadavky, $kf_coa_has);
-$kf_groups = kvalita_group_fronta($kf_items, $pozadavky);
+// Stejné řazení jako plachta — čerstvá aktivita nahoru
+if (!isset($activity_map) || !is_array($activity_map)) {
+    if (!function_exists('historie_last_activity_map')) {
+        include_once(__DIR__ . '/historie_cteni_helpers.php');
+    }
+    $activity_map = historie_last_activity_map($history_req ?? [], $history_off ?? []);
+}
+$kf_groups = kvalita_group_fronta($kf_items, $pozadavky, $activity_map);
 $kf_coa_n = 0;
 foreach ($kf_items as $__it) {
     if (($__it['kind'] ?? '') === 'coa') {

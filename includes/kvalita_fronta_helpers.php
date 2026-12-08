@@ -563,9 +563,12 @@ function kvalita_build_sibling_placeholder(array $req, array $off) {
 /**
  * Seskupí položky podle požadavku — 2+ nabídek stejné suroviny vedle sebe.
  * Do skupiny doplní i sourozence, kteří ještě nejsou ve stavu 12 (vizuální oddělení).
+ * Řazení skupin = jako plachta: novější aktivita (historie) nahoru.
+ *
+ * @param array<int,int> $activity_map req_id → unix ts (historie_last_activity_map)
  * @return array<int, array{req:array,prio:int,score:int,items:array}>
  */
-function kvalita_group_fronta(array $items, array $pozadavky = []) {
+function kvalita_group_fronta(array $items, array $pozadavky = [], array $activity_map = []) {
     $groups = [];
     foreach ($items as $it) {
         $rid = (int)$it['req_id'];
@@ -629,11 +632,15 @@ function kvalita_group_fronta(array $items, array $pozadavky = []) {
     unset($g);
 
     $list = array_values($groups);
-    usort($list, function ($a, $b) {
-        if ($a['score'] !== $b['score']) {
-            return $b['score'] <=> $a['score'];
+    usort($list, function ($a, $b) use ($activity_map) {
+        $ida = (int)($a['req']['id'] ?? 0);
+        $idb = (int)($b['req']['id'] ?? 0);
+        $ta = $activity_map[$ida] ?? (strtotime($a['req']['datumPozadavek'] ?? '') ?: 0);
+        $tb = $activity_map[$idb] ?? (strtotime($b['req']['datumPozadavek'] ?? '') ?: 0);
+        if ($ta === $tb) {
+            return $idb <=> $ida;
         }
-        return ((int)$a['req']['id']) <=> ((int)$b['req']['id']);
+        return $tb <=> $ta;
     });
     return $list;
 }
