@@ -149,13 +149,15 @@ function applyFilters() {
     refreshHistoryPreviews();
 }
 
-/** Filtrování checklistové Fronty kvality (hledání + urgent). */
+/** Filtrování checklistové Fronty kvality (hledání + urgent).
+ *  Číslo / #123 = jen ID požadavku (ne nabídky). Text = surovina / dodavatel. */
 function applyKvalitaFrontaFilters(term, cleanTerm) {
     var $fronta = $('#kvalita-fronta');
     if (!$fronta.length) return;
 
     term = (term !== undefined && term !== null) ? term : filters.search.toLowerCase().trim();
     cleanTerm = (cleanTerm !== undefined && cleanTerm !== null) ? cleanTerm : term.replace(/#/g, '');
+    var isNumeric = /^\d+$/.test(cleanTerm);
 
     // attr() — jQuery .data() u data-req-name spolehlivě nefunguje (camelCase)
     function kfAttr($el, name) {
@@ -166,18 +168,20 @@ function applyKvalitaFrontaFilters(term, cleanTerm) {
     $fronta.find('.kf-row').each(function() {
         var $row = $(this);
         var id = kfAttr($row, 'data-req-id');
-        var oid = kfAttr($row, 'data-offer-id');
         var name = kfAttr($row, 'data-req-name');
         var dod = kfAttr($row, 'data-dod');
-        var titleTxt = ($row.find('.kf-row-title').text() || '').toLowerCase();
         var urgent = kfAttr($row, 'data-urgent') === '1' || $row.hasClass('is-urgent');
 
-        var matchesSearch = (term === ''
-            || (cleanTerm !== '' && id.indexOf(cleanTerm) > -1)
-            || (cleanTerm !== '' && oid.indexOf(cleanTerm) > -1)
-            || (name && name.indexOf(term) > -1)
-            || (dod && dod.indexOf(term) > -1)
-            || (titleTxt && titleTxt.indexOf(term) > -1));
+        var matchesSearch = true;
+        if (term !== '') {
+            if (isNumeric) {
+                // Jen ID požadavku — ne nabídky (#30 v titulku by jinak falešně sedělo)
+                matchesSearch = id.indexOf(cleanTerm) > -1;
+            } else {
+                matchesSearch = (name && name.indexOf(term) > -1)
+                    || (dod && dod.indexOf(term) > -1);
+            }
+        }
         var matchesUrgent = (!filters.urgent || urgent);
         var show = matchesSearch && matchesUrgent;
 
@@ -194,12 +198,13 @@ function applyKvalitaFrontaFilters(term, cleanTerm) {
         var visibleCols = $g.find('.kf-offer-col').filter(function() {
             return $(this).css('display') !== 'none';
         }).length;
-        // Skupina sedí i podle názvu suroviny (když jsou všechny col skryté kvůli dodavateli)
+        // Skupina sedí i podle názvu suroviny / ID požadavku
         if (visibleCols === 0 && term !== '') {
             var gName = kfAttr($g, 'data-req-name');
             var gId = kfAttr($g, 'data-req-id');
-            var gMatch = (gName && gName.indexOf(term) > -1)
-                || (cleanTerm !== '' && gId.indexOf(cleanTerm) > -1);
+            var gMatch = isNumeric
+                ? (cleanTerm !== '' && gId.indexOf(cleanTerm) > -1)
+                : (gName && gName.indexOf(term) > -1);
             if (gMatch) {
                 $g.find('.kf-offer-col').show();
                 visibleCols = $g.find('.kf-offer-col').length;

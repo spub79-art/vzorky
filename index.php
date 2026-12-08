@@ -172,7 +172,7 @@ $krabice_count = ($is_adm || $is_vyvoj || $can_nakup) ? krabice_count_aktivni($c
             <div class="submenu-board-filters">
                 <div class="input-group input-group-sm submenu-search">
                     <span class="input-group-addon"><i class="glyphicon glyphicon-search"></i></span>
-                    <input type="text" id="searchInput" class="form-control" placeholder="Hledat…">
+                    <input type="text" id="searchInput" class="form-control" placeholder="Hledat… (#požadavek / dodavatel)">
                 </div>
                 <button type="button" id="btnToggleRejected" class="btn btn-xs btn-default" title="Zamítnuté / odložené k ledu">
                     <i class="glyphicon glyphicon-eye-open"></i> KO / Led

@@ -183,6 +183,9 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
         ? mb_strtolower((string)($off['dodavatel_nazev'] ?? ''), 'UTF-8')
         : strtolower((string)($off['dodavatel_nazev'] ?? ''));
     $prio_flag = !empty($it['prio']) ? 1 : 0;
+    // Barva požadavku jako na plachtě (pastel + kontrast)
+    $req_color = function_exists('getUniqueColor') ? getUniqueColor($rid) : '#e2e6ea';
+    $req_badge_fg = function_exists('getContrastColor') ? getContrastColor($req_color) : '#333';
 
     // Sourozenec ještě ne u kvality — jen vizuální placeholder
     if (!$actionable): ?>
@@ -192,7 +195,7 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
              data-req-name="<?= htmlspecialchars($req_name_lc) ?>"
              data-dod="<?= htmlspecialchars($dod_lc) ?>"
              data-urgent="<?= $prio_flag ?>"
-             style="border-left: 5px solid <?= htmlspecialchars($color) ?>;">
+             style="border-left: 4px solid <?= htmlspecialchars($req_color) ?>;">
             <div class="kf-row-head kf-row-head-static">
                 <div class="kf-row-main">
                     <div class="kf-row-title">
@@ -223,7 +226,7 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
          data-urgent="<?= $prio_flag ?>"
          data-kind="<?= $kind ?>"
          data-files="<?= htmlspecialchars($off['seznam_souboru'] ?? '') ?>"
-         style="border-left: 5px solid <?= htmlspecialchars($color) ?>;">
+         style="border-left: 4px solid <?= htmlspecialchars($req_color) ?>; --kf-color:<?= htmlspecialchars($color) ?>;">
         <button type="button" class="kf-row-head kf-toggle-row">
             <div class="kf-row-main">
                 <div class="kf-row-title">
@@ -236,11 +239,11 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
                             Nabídka <?= $sib_i + 1 ?>/<?= $sib_n ?>
                         </span>
                         <strong><?= $dod ?></strong>
-                        <span class="text-muted">#<?= $oid ?></span>
                     <?php else: ?>
+                        <span class="req-id-badge kf-req-id" title="ID požadavku"
+                              style="background-color:<?= htmlspecialchars($req_color) ?>; color:<?= htmlspecialchars($req_badge_fg) ?>;"><?= $rid ?></span>
                         <strong><?= $sur ?></strong>
                         <span class="text-muted">· <?= $dod ?></span>
-                        <span class="text-muted">#<?= $oid ?></span>
                     <?php endif; ?>
                 </div>
                 <div class="kf-row-meta">
@@ -267,7 +270,7 @@ function kvalita_render_offer_card(array $it, array $ctx = []) {
                     </div>
                     <span class="kf-progress-label"><?= (int)$prog['done'] ?>/<?= (int)$prog['total'] ?></span>
                 <?php endif; ?>
-                <i class="glyphicon glyphicon-chevron-down kf-chevron"></i>
+                <span class="kf-offer-id-badge" title="ID nabídky">#<?= $oid ?></span>
             </div>
         </button>
 
@@ -397,13 +400,18 @@ function kvalita_render_fronta_list(array $groups, array $ctx, $empty_msg) {
                     $grp_name_lc = function_exists('mb_strtolower')
                         ? mb_strtolower((string)($req['surovina_nazev'] ?? ''), 'UTF-8')
                         : strtolower((string)($req['surovina_nazev'] ?? ''));
+                    $grp_rid = (int)($req['id'] ?? 0);
+                    $grp_color = function_exists('getUniqueColor') ? getUniqueColor($grp_rid) : '#e2e6ea';
+                    $grp_badge_fg = function_exists('getContrastColor') ? getContrastColor($grp_color) : '#333';
                     ?>
                     <div class="kf-group<?= !empty($grp['prio']) ? ' is-urgent' : '' ?>"
-                         data-req-id="<?= (int)($req['id'] ?? 0) ?>"
+                         data-req-id="<?= $grp_rid ?>"
                          data-req-name="<?= htmlspecialchars($grp_name_lc) ?>"
                          data-urgent="<?= !empty($grp['prio']) ? 1 : 0 ?>">
                         <div class="kf-group-head">
                             <?php if (!empty($grp['prio'])): ?><span class="label label-danger">URG</span><?php endif; ?>
+                            <span class="req-id-badge kf-req-id" title="ID požadavku"
+                                  style="background-color:<?= htmlspecialchars($grp_color) ?>; color:<?= htmlspecialchars($grp_badge_fg) ?>;"><?= $grp_rid ?></span>
                             <strong class="kf-group-title"><?= $sur ?></strong>
                             <span class="label label-default"><?= $n ?> nabídky</span>
                             <?php if ($badges !== ''): ?>
@@ -413,11 +421,15 @@ function kvalita_render_fronta_list(array $groups, array $ctx, $empty_msg) {
                         <div class="kf-offer-cols kf-bubbles" data-cols="<?= $n ?>">
                             <?php foreach ($grp['items'] as $idx => $it) {
                                 $dod_raw = $it['offer']['dodavatel_nazev'] ?? 'Nabídka';
+                                $oid_spine = (int)($it['offer']['id'] ?? 0);
                                 $color = $it['color'] ?? '#2980b9';
                                 $focus = ($idx === 0) ? ' is-focus' : '';
+                                $spine_title = $dod_raw . ($oid_spine > 0 ? ' #' . $oid_spine : '');
                                 echo '<div class="kf-offer-col' . $focus . '" style="--kf-color:' . htmlspecialchars($color) . ';"'
-                                    . ' data-dod="' . htmlspecialchars($dod_raw) . '">';
-                                echo '<button type="button" class="kf-spine" title="' . htmlspecialchars($dod_raw) . '">'
+                                    . ' data-dod="' . htmlspecialchars($dod_raw) . '"'
+                                    . ' data-offer-id="' . $oid_spine . '">';
+                                echo '<button type="button" class="kf-spine" title="' . htmlspecialchars($spine_title) . '">'
+                                    . ($oid_spine > 0 ? '<span class="kf-spine-id">#' . $oid_spine . '</span>' : '')
                                     . '<span class="kf-spine-text">' . htmlspecialchars($dod_raw) . '</span>'
                                     . '</button>';
                                 kvalita_render_offer_card($it, $ctx);
