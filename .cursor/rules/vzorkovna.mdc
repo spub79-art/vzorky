@@ -16,6 +16,7 @@ alwaysApply: true
 - Rozšířený přístup k modulu Nákup: sloupec `users.nakup_pristup` + checkbox **Nák+** v administraci uživatelů.
 - Zápis fyzického vzorku z etikety: sloupec `users.nakup_minus` + checkbox **Nák−** (neplný Nákup). Migrace: `migrate_nakup_minus.sql`.
 - Stav nabídky **VZOREK MÁME** = `#17` (`STATUS_VZOREK_MA`) — 1. fáze; Nákup akcí **Dohnat nabídku** převede na `#2` (cena) nebo `#14` (bez ceny). Endpoint: `ajax_add_sample_offer.php`.
+- **Binární brány** nabídek (`includes/nabidka_gates.php`, sloupce `gate_*`): oprávnění (např. `nabidka_can(..., 'edit_price')`) nevážou na výčet `id_status`. Úprava ceny shodí jen `gate_cena_ok`; po CENA OK se postup obnoví z bran. Migrace: `migrate_nabidka_gates.sql` (zatím DEV).
 - V kódu používat `includes/permissions.php`:
   - `$can_nakup` / `userCanNakup()` / `requireNakupAccess()` pro **nákupní akce** (nabídky, dodavatelé, export…)
   - `$can_nakup_minus` / `userCanNakupMinus()` / `requireNakupMinusAccess()` pro **zápis vzorku z etikety** (ne claim, ne plný manage)

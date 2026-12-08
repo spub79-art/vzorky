@@ -211,16 +211,19 @@ if ($need_fetch) {
                 </div>
 
                 <div class="form-group">
-                    <label class="small text-muted label-uppercase">Cena za MJ (bez DPH)</label>
-                    <div class="input-group">
-                        <input type="number" id="mNNCena" class="form-control input-lg input-modern" step="0.01" placeholder="Zadejte cenu..." style="border-right: none; box-shadow: inset 0 1px 1px rgba(0,0,0,.05);">
-                        <span class="input-group-addon input-group-addon-transparent">
-                            <select id="mNNMena" class="form-control input-lg select-currency-modern">
+                    <div style="display: flex; gap: 10px; align-items: flex-end;">
+                        <div style="flex-grow: 1;">
+                            <label class="small text-muted label-uppercase">Cena za MJ (bez DPH)</label>
+                            <input type="number" id="mNNCena" class="form-control input-lg input-modern" step="0.01" placeholder="Zadejte cenu...">
+                        </div>
+                        <div style="width: 90px;">
+                            <label class="small text-muted label-uppercase">Měna</label>
+                            <select id="mNNMena" class="form-control input-modern" style="background: #f0f7ff; border-color: #337ab7; font-weight: bold;" title="Měna" aria-label="Měna">
                                 <option value="CZK">CZK</option>
                                 <option value="EUR">EUR</option>
                                 <option value="USD">USD</option>
                             </select>
-                        </span>
+                        </div>
                     </div>
                     <div id="mNNKurzInfo" style="display:none; font-size: 11px; color: #337ab7; margin-top: 4px; font-weight: bold; padding-left: 2px;">
                         <i class="glyphicon glyphicon-info-sign"></i> Přepočet: <span id="mNNCzkCalc">0.00</span> CZK (Kurz ČNB: <?= number_format($eur_rate, 3, ',', ' ') ?> Kč)

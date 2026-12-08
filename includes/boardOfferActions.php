@@ -2,6 +2,8 @@
 /**
  * Sdílené workflow tlačítka u nabídky (nástěnka + detail požadavku).
  */
+include_once __DIR__ . '/nabidka_gates.php';
+
 function offer_action_btn_class($layout) {
     return 'btn btn-xs' . ($layout === 'detail' ? '' : ' btn-block');
 }
@@ -90,7 +92,8 @@ function renderOfferActionButtons(array $p, array $ctx) {
         echo '<div class="rd-offer-wf-actions">';
     }
 
-    if ($can_nakup && in_array($p_status_id, [2, 3, STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA, 9, 12, 13], true)):
+    $can_edit_price = nabidka_can($p, 'edit_price', ['can_nakup' => $can_nakup]);
+    if ($can_edit_price):
         $dopravne_edit = function_exists('nabidka_parse_dopravne')
             ? nabidka_parse_dopravne($p['poznamka_nakup'] ?? '')
             : null;
@@ -115,7 +118,7 @@ function renderOfferActionButtons(array $p, array $ctx) {
             data-poznamka="">
             <?= $edit_label ?>
         </button>
-        <?php if (!$has_user_activity): ?>
+        <?php if (!$has_user_activity && in_array($p_status_id, [2, 3, STATUS_NABIDKA_BEZ_CENY, STATUS_VZOREK_MA, 9, 12, 13], true)): ?>
             <button class="<?= $btn ?> btn-danger btn-delete-offer-ajax" data-id="<?= $p_id ?>" title="Smazat chybně vloženou nabídku" style="margin-top: 2px;">
                 <i class="glyphicon glyphicon-trash"></i> SMAZAT OMYL
             </button>

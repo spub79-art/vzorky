@@ -1197,14 +1197,6 @@ tbody tr td.poznamka { overflow: hidden; text-overflow: ellipsis; display: -webk
 .panel-body-modern { padding: 10px; }
 .btn-xs-modern { border-radius: 4px; }
 .input-group-addon-transparent { padding: 0; border: none; border-radius: 0 8px 8px 0; background: transparent; overflow: visible; }
-.input-group-addon-transparent .select-currency-modern {
-    height: 46px;
-    line-height: 46px;
-    padding: 0 8px;
-    cursor: pointer;
-    -webkit-appearance: menulist;
-    appearance: menulist;
-}
 .input-group-addon-modern { border-radius: 0 8px 8px 0; background: #eee; }
 .select-currency-modern { border-radius: 0 8px 8px 0; border-left: 1px solid #ddd; background: #f0f7ff; color: var(--color-kosher); font-weight: bold; width: 90px; box-shadow: none; }
 

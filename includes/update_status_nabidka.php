@@ -3,6 +3,7 @@ ob_start();
 session_start();
 include("db_connect.php");
 include_once("boardFunctions.php");
+include_once(__DIR__ . '/nabidka_gates.php');
 
 $id = intval($_POST['id'] ?? 0);
 $status = $_POST['status'] ?? '';
@@ -147,6 +148,35 @@ if ($id > 0) {
     if (!mysqli_query($conn, $sql)) {
         ob_end_clean();
         die('Chyba DB při ukládání nabídky: ' . mysqli_error($conn));
+    }
+
+    // Dual-write bran + po CENA OK případně skok vpřed (zachované tds/nutri)
+    if ($status !== 'no_change') {
+        $new_st_gate = (int)$status;
+        nabidka_gates_sync_from_status($conn, $id, $new_st_gate);
+        if ($new_st_gate === 3 && nabidka_gates_has_columns($conn)) {
+            $q_full = mysqli_query($conn, "SELECT * FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
+            $full = $q_full ? mysqli_fetch_assoc($q_full) : null;
+            if ($full) {
+                $g_now = nabidka_gates_from_row($full);
+                $g_now['cena_ok'] = true;
+                $g_now['has_price'] = ((float)($full['cena_nabidka'] ?? 0) > 0);
+                $jump = (int)nabidka_status_from_gates($g_now);
+                if ($jump > 3 && !nabidkaJeZamitnuta($jump) && !nabidkaJeOdlozena($jump)) {
+                    mysqli_query($conn, "UPDATE pozadavky_nabidky SET id_status = $jump, updated_at = NOW() WHERE id = $id");
+                    $status = (string)$jump;
+                    zapis_do_historie(
+                        $conn,
+                        $id_pozadavek,
+                        $id,
+                        'status',
+                        'CENA OK — obnoven postup podle bran (TDS/nutri už byly hotové).',
+                        '3',
+                        (string)$jump
+                    );
+                }
+            }
+        }
     }
 
     // KVALITA OK / s výhradami — text + checklist body označená jako výhrada

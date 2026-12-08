@@ -79,7 +79,7 @@ function sendTelegram($message, $channel = 'dev') {
     // ========================================================
     // 🛑 AUTOMATICKÝ PŘEPÍNAČ PROSTŘEDÍ 🛑
     // ========================================================
-    $orig_channel = $channel;
+    $orig_channel = (string)$channel;
     $is_test_mode = defined('IS_DEV') ? IS_DEV : true;
 
     if ($is_test_mode && $channel !== 'dev') {
@@ -97,9 +97,11 @@ function sendTelegram($message, $channel = 'dev') {
         'kvalita' => defined('TG_CHAT_KVALITA') ? TG_CHAT_KVALITA : ""
     ];
 
+    $ch_label = $orig_channel . '->' . $channel;
+
     // Kontrola, jestli kanál existuje a má vyplněné ID
     if ($botToken === '' || !isset($chats[$channel]) || $chats[$channel] === '' || $chats[$channel] === null) {
-        telegram_log("SKIP channel=$orig_channel→$channel (chybí token nebo chat_id)");
+        telegram_log('SKIP channel=' . $ch_label . ' (chybi token nebo chat_id)');
         return false;
     }
 
@@ -120,7 +122,7 @@ function sendTelegram($message, $channel = 'dev') {
         }
         // Častá chyba: nevalidní HTML v parse_mode → zkusit plain text
         $desc = $json['description'] ?? 'unknown';
-        telegram_log("FAIL HTML channel=$orig_channel→$channel: $desc");
+        telegram_log('FAIL HTML channel=' . $ch_label . ': ' . $desc);
         unset($data['parse_mode']);
         $data['text'] = strip_tags(str_replace(['<br>', '<br/>', '<br />', '</b>', '</a>'], ["\n", "\n", "\n", '', ''], $message));
         $data['text'] = html_entity_decode($data['text'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -128,17 +130,17 @@ function sendTelegram($message, $channel = 'dev') {
         if ($res2['ok'] && $res2['body']) {
             $json2 = json_decode($res2['body'], true);
             if (!empty($json2['ok'])) {
-                telegram_log("OK plain fallback channel=$orig_channel→$channel");
+                telegram_log('OK plain fallback channel=' . $ch_label);
                 return true;
             }
-            telegram_log("FAIL plain channel=$orig_channel→$channel: " . ($json2['description'] ?? 'unknown'));
+            telegram_log('FAIL plain channel=' . $ch_label . ': ' . ($json2['description'] ?? 'unknown'));
         } else {
-            telegram_log("FAIL plain channel=$orig_channel→$channel: " . ($res2['error'] ?? 'no body'));
+            telegram_log('FAIL plain channel=' . $ch_label . ': ' . ($res2['error'] ?? 'no body'));
         }
         return false;
     }
 
-    telegram_log("FAIL http channel=$orig_channel→$channel: " . ($res['error'] ?? 'no body') . ($res['body'] ? (' | ' . substr($res['body'], 0, 200)) : ''));
+    telegram_log('FAIL http channel=' . $ch_label . ': ' . ($res['error'] ?? 'no body') . (!empty($res['body']) ? (' | ' . substr($res['body'], 0, 200)) : ''));
     return false;
 }
 ?>
