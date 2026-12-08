@@ -8,7 +8,7 @@ alwaysApply: true
 ## Deploy
 
 - Po relevantní změně kódu **automaticky nahrát na DEV** (`root@192.168.1.252` → `/DATA/docs/dev-vzorky/`, klíč `id_ed25519_www3`, po SCP `sed` CRLF).
-- **Ostrá / prod** (`/DATA/docs/vzorky/`) **nenahrávat**, dokud uživatel výslovně neřekne.
+- **Ostrá / prod** (`/DATA/docs/vzorky/`) jen na výslovný pokyn. Větev `ostre` označuje tip nasazený / určený na Ostrá. Migrace bran: `migrate_nabidka_gates.sql` → `migrate_nabidka_brana.sql` → `migrate_nabidka_brana_full.sql`.
 
 ## Role vs. oprávnění k nákupu
 
