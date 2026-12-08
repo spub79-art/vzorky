@@ -1215,7 +1215,15 @@ $(document).ready(function() {
 
     // --- Změny stavů a workflow ---
     $(document).on('click', '.btn-prompt-qty-note', function() {
-        $('#mQNId').val($(this).data('id')); $('#mQNStatus').val($(this).data('status')); $('#mQNQty, #mQNNote').val(''); $('#mQtyNote').modal('show');
+        var b = $(this);
+        $('#mQNId').val(b.data('id'));
+        $('#mQNStatus').val(b.data('status'));
+        // Prefill ze stávajících faktů (druhé CENA OK po úpravě ceny)
+        var qty = b.attr('data-qty') || b.data('qty') || '';
+        var note = b.attr('data-note') || b.data('note') || '';
+        $('#mQNQty').val(qty);
+        $('#mQNNote').val(note);
+        $('#mQtyNote').modal('show');
     });
 
     $('#mQNSave').on('click', function() {
@@ -1644,9 +1652,12 @@ $(document).ready(function() {
     $(document).on('click', '.btn-wf', function() {
         var b = $(this); cur.id = b.data('id'); cur.st = b.data('status');
         $('#mWFNote').val(''); $('#mWFSarze').val(b.data('sarze') || '');
-        $('#mWFQty, #mWFFileSpec, #mWFFileLab, #mWFFileOther').val(''); $('#mWFFileStatus').html('');
+        $('#mWFFileSpec, #mWFFileLab, #mWFFileOther').val(''); $('#mWFFileStatus').html('');
         $('#btnDoUpload, #uploadTDS, #uploadCOA, #uploadOther').hide();
         $('#mWFQtyBox').toggle(b.data('need-qty') == 1); $('#mWFItemCodeBox').toggle(b.data('final') == 1);
+        // Prefill množství, pokud už bylo zadáno dřív
+        var wfQty = b.attr('data-qty') || b.data('qty') || '';
+        $('#mWFQty').val(b.data('need-qty') == 1 ? wfQty : '');
         applyWFLhuta(b.data('lhuta'));
         var fStr = b.data('files'); cur.hasLab = (fStr && fStr.toString().indexOf('~lab') !== -1);
         var h = { TDS: '', COA: '', Other: '' };

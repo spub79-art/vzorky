@@ -3,8 +3,11 @@ include_once("db_connect.php");
 include_once("boardFunctions.php");
 include_once("permissions.php");
 include_once("nabidka_gates.php");
-if (session_status() === PHP_SESSION_NONE) session_start();
-
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+// Doplní uid / nakup_pristup ze staré session — jinak AJAX končí „Nepovolený přístup“
+session_ensure_identity($conn);
 requireNakupAccess();
 
 $id_nabidka = (int)$_POST['id_nabidka'];
@@ -137,6 +140,11 @@ if ($id_dodavatel > 0) {
 }
 
 if ($stmt->execute()) {
+    nabidka_brana_after_price_edit($conn, $id_nabidka, [
+        'id_user' => $user_id,
+        'duvod' => 'úprava ceny — znovu CENA OK',
+    ]);
+
     $q_info = mysqli_query($conn, "SELECT pn.id_pozadavek, s.nazev as sur_nazev, d.nazev as dod_nazev
                                    FROM pozadavky_nabidky pn
                                    JOIN pozadavky p ON pn.id_pozadavek = p.id

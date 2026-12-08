@@ -3,7 +3,9 @@
  * Binární brány nabídky — fakta oddělená od monolitického id_status.
  *
  * Vrstva A: odvození z id_status + existujících sloupců.
- * Vrstva B: pokud existují gate_* sloupce, mají prioritu; id_status = odvozený cache.
+ * Vrstva B: dočasné gate_* sloupce (priorita nad A).
+ * Vrstva C: číselník nabidka_brana_def + vazba nabidka_brana + log (cíl).
+ * id_status = odvozený cache.
  */
 
 if (!defined('STATUS_NABIDKA_BEZ_CENY')) {
@@ -107,7 +109,290 @@ function nabidka_gates_from_row(array $off) {
         }
     }
 
+    // Vrstva C: přednačtené kódy z vazby ($off['_brany'] = ['cena_ok' => true, ...])
+    if (!empty($off['_brany']) && is_array($off['_brany'])) {
+        foreach (['cena_ok', 'tds_ok', 'nutri_ok', 'objednano', 'test1_ok'] as $gate) {
+            if (array_key_exists($gate, $off['_brany'])) {
+                $derived[$gate] = !empty($off['_brany'][$gate]);
+            }
+        }
+    }
+
     return $derived;
+}
+
+/** Existují relační tabulky bran? */
+function nabidka_brana_tables_ready($conn) {
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
+    if (!$conn) {
+        return $cache = false;
+    }
+    if (!function_exists('pf_has_table')) {
+        include_once __DIR__ . '/portfolio_helpers.php';
+    }
+    if (!function_exists('pf_has_table')) {
+        $q = @mysqli_query($conn, "SHOW TABLES LIKE 'nabidka_brana_def'");
+        return $cache = ($q && mysqli_num_rows($q) > 0);
+    }
+    return $cache = pf_has_table($conn, 'nabidka_brana_def');
+}
+
+/**
+ * Načti platné kódy bran nabídky (vazba AND podmínky z def).
+ * @return array<string,bool>
+ */
+function nabidka_brana_load($conn, $offer_id, array $off = []) {
+    $out = [
+        'cena_ok' => false,
+        'tds_ok' => false,
+        'nutri_ok' => false,
+        'objednano' => false,
+        'test1_ok' => false,
+    ];
+    $offer_id = (int)$offer_id;
+    if ($offer_id <= 0 || !nabidka_brana_tables_ready($conn)) {
+        return $out;
+    }
+    $sql = "SELECT d.kod, d.rule_kod
+            FROM nabidka_brana b
+            JOIN nabidka_brana_def d ON d.id = b.id_brana AND d.aktivni = 1
+            WHERE b.id_nabidka = $offer_id";
+    $q = mysqli_query($conn, $sql);
+    if (!$q) {
+        return $out;
+    }
+    if (empty($off)) {
+        $qr = mysqli_query($conn, "SELECT * FROM pozadavky_nabidky WHERE id = $offer_id LIMIT 1");
+        $off = $qr ? (mysqli_fetch_assoc($qr) ?: []) : [];
+    }
+    while ($row = mysqli_fetch_assoc($q)) {
+        $kod = (string)$row['kod'];
+        if (!array_key_exists($kod, $out)) {
+            $out[$kod] = false;
+        }
+        if (nabidka_brana_rule_ok($row['rule_kod'] ?? null, $off)) {
+            $out[$kod] = true;
+        }
+        // Vazba existuje, ale pravidlo nesedí → brána neplatí (řádek necháme, clear řeší reeval)
+    }
+    return $out;
+}
+
+/** Připoj `_brany` do řádku nabídky (pro nabidka_gates_from_row / can). */
+function nabidka_brana_attach($conn, array $off) {
+    $id = (int)($off['id'] ?? 0);
+    if ($id <= 0 || !nabidka_brana_tables_ready($conn)) {
+        return $off;
+    }
+    $off['_brany'] = nabidka_brana_load($conn, $id, $off);
+    return $off;
+}
+
+/**
+ * Pojmenovaná pravidla vůči obsahu nabídky.
+ * null / prázdné = bez podmínky.
+ */
+function nabidka_brana_rule_ok($rule_kod, array $off) {
+    $rule = trim((string)$rule_kod);
+    if ($rule === '') {
+        return true;
+    }
+    $cena = (float)($off['cena_nabidka'] ?? 0);
+    switch ($rule) {
+        case 'cena_gt_0':
+            return $cena > 0;
+        case 'cena_ge_0':
+            return $cena >= 0;
+        default:
+            return true;
+    }
+}
+
+/** ID brány z kódu (cache). */
+function nabidka_brana_def_id($conn, $kod) {
+    static $map = null;
+    if ($map === null) {
+        $map = [];
+        if (nabidka_brana_tables_ready($conn)) {
+            $q = mysqli_query($conn, "SELECT id, kod FROM nabidka_brana_def WHERE aktivni = 1");
+            while ($q && ($r = mysqli_fetch_assoc($q))) {
+                $map[(string)$r['kod']] = (int)$r['id'];
+            }
+        }
+    }
+    return $map[(string)$kod] ?? 0;
+}
+
+function nabidka_brana_snapshot(array $off, $kod) {
+    $bits = [
+        'kod' => $kod,
+        'id_status' => (int)($off['id_status'] ?? 0),
+        'cena' => (float)($off['cena_nabidka'] ?? 0),
+        'mena' => (string)($off['mena'] ?? ''),
+        'qty' => (string)($off['pozadovane_mnozstvi'] ?? ''),
+    ];
+    return json_encode($bits, JSON_UNESCAPED_UNICODE);
+}
+
+function nabidka_brana_log_write($conn, $offer_id, $id_brana, $akce, $user_id, $duvod, $snapshot) {
+    $offer_id = (int)$offer_id;
+    $id_brana = (int)$id_brana;
+    $akce = in_array($akce, ['set', 'clear', 'reject'], true) ? $akce : 'set';
+    $uid = ($user_id === null || $user_id === '') ? 'NULL' : (int)$user_id;
+    $duvod_sql = $duvod === null || $duvod === ''
+        ? 'NULL'
+        : ("'" . mysqli_real_escape_string($conn, (string)$duvod) . "'");
+    $snap_sql = $snapshot === null || $snapshot === ''
+        ? 'NULL'
+        : ("'" . mysqli_real_escape_string($conn, (string)$snapshot) . "'");
+    return mysqli_query(
+        $conn,
+        "INSERT INTO nabidka_brana_log (id_nabidka, id_brana, akce, created_at, id_user, duvod, snapshot)
+         VALUES ($offer_id, $id_brana, '$akce', NOW(), $uid, $duvod_sql, $snap_sql)"
+    );
+}
+
+/**
+ * Nastav bránu (vazba + log). Selže / reject, pokud rule_kod nesedí.
+ * Dual-write i do gate_* pokud existují.
+ *
+ * @return array{ok:bool,reason?:string}
+ */
+function nabidka_brana_set($conn, $offer_id, $kod, array $opts = []) {
+    $offer_id = (int)$offer_id;
+    $kod = (string)$kod;
+    if ($offer_id <= 0 || $kod === '' || !nabidka_brana_tables_ready($conn)) {
+        return ['ok' => false, 'reason' => 'tables_or_id'];
+    }
+    $id_brana = nabidka_brana_def_id($conn, $kod);
+    if ($id_brana <= 0) {
+        return ['ok' => false, 'reason' => 'unknown_kod'];
+    }
+
+    $q = mysqli_query($conn, "SELECT * FROM pozadavky_nabidky WHERE id = $offer_id LIMIT 1");
+    $off = $q ? mysqli_fetch_assoc($q) : null;
+    if (!$off) {
+        return ['ok' => false, 'reason' => 'offer_missing'];
+    }
+
+    $qd = mysqli_query($conn, "SELECT rule_kod FROM nabidka_brana_def WHERE id = $id_brana LIMIT 1");
+    $def = $qd ? mysqli_fetch_assoc($qd) : null;
+    $rule = $def['rule_kod'] ?? null;
+    $user_id = $opts['id_user'] ?? ($_SESSION['uid'] ?? null);
+    $duvod = $opts['duvod'] ?? ('set:' . $kod);
+    $snap = nabidka_brana_snapshot($off, $kod);
+
+    if (!nabidka_brana_rule_ok($rule, $off)) {
+        nabidka_brana_log_write($conn, $offer_id, $id_brana, 'reject', $user_id, $duvod . ' (rule fail: ' . $rule . ')', $snap);
+        return ['ok' => false, 'reason' => 'rule_fail', 'rule' => $rule];
+    }
+
+    $uid = ($user_id === null || $user_id === '') ? 'NULL' : (int)$user_id;
+    $duvod_sql = "'" . mysqli_real_escape_string($conn, (string)$duvod) . "'";
+    $snap_sql = "'" . mysqli_real_escape_string($conn, $snap) . "'";
+    $ok = mysqli_query(
+        $conn,
+        "INSERT INTO nabidka_brana (id_nabidka, id_brana, nastaveno_at, id_user, duvod, snapshot)
+         VALUES ($offer_id, $id_brana, NOW(), $uid, $duvod_sql, $snap_sql)
+         ON DUPLICATE KEY UPDATE
+           nastaveno_at = NOW(),
+           id_user = $uid,
+           duvod = $duvod_sql,
+           snapshot = $snap_sql"
+    );
+    if (!$ok) {
+        return ['ok' => false, 'reason' => 'db'];
+    }
+    nabidka_brana_log_write($conn, $offer_id, $id_brana, 'set', $user_id, $duvod, $snap);
+
+    // Dual-write gate_* 
+    $col = [
+        'cena_ok' => 'gate_cena_ok',
+        'tds_ok' => 'gate_tds_ok',
+        'nutri_ok' => 'gate_nutri_ok',
+        'objednano' => 'gate_objednano',
+        'test1_ok' => 'gate_test1_ok',
+    ];
+    if (isset($col[$kod]) && nabidka_gates_has_columns($conn)) {
+        mysqli_query($conn, 'UPDATE pozadavky_nabidky SET ' . $col[$kod] . " = 1 WHERE id = $offer_id");
+    }
+
+    return ['ok' => true];
+}
+
+/**
+ * Shoď bránu (vazba + log) + dual-write gate_*.
+ * @return array{ok:bool,reason?:string}
+ */
+function nabidka_brana_clear($conn, $offer_id, $kod, array $opts = []) {
+    $offer_id = (int)$offer_id;
+    $kod = (string)$kod;
+    if ($offer_id <= 0 || $kod === '' || !nabidka_brana_tables_ready($conn)) {
+        return ['ok' => false, 'reason' => 'tables_or_id'];
+    }
+    $id_brana = nabidka_brana_def_id($conn, $kod);
+    if ($id_brana <= 0) {
+        return ['ok' => false, 'reason' => 'unknown_kod'];
+    }
+
+    $q = mysqli_query($conn, "SELECT * FROM pozadavky_nabidky WHERE id = $offer_id LIMIT 1");
+    $off = $q ? mysqli_fetch_assoc($q) : [];
+    $user_id = $opts['id_user'] ?? ($_SESSION['uid'] ?? null);
+    $duvod = $opts['duvod'] ?? ('clear:' . $kod);
+    $snap = nabidka_brana_snapshot($off ?: [], $kod);
+
+    mysqli_query($conn, "DELETE FROM nabidka_brana WHERE id_nabidka = $offer_id AND id_brana = $id_brana");
+    nabidka_brana_log_write($conn, $offer_id, $id_brana, 'clear', $user_id, $duvod, $snap);
+
+    $col = [
+        'cena_ok' => 'gate_cena_ok',
+        'tds_ok' => 'gate_tds_ok',
+        'nutri_ok' => 'gate_nutri_ok',
+        'objednano' => 'gate_objednano',
+        'test1_ok' => 'gate_test1_ok',
+    ];
+    if (isset($col[$kod]) && nabidka_gates_has_columns($conn)) {
+        mysqli_query($conn, 'UPDATE pozadavky_nabidky SET ' . $col[$kod] . " = 0 WHERE id = $offer_id");
+    }
+
+    return ['ok' => true];
+}
+
+/**
+ * Re-eval: u vazeb, jejichž rule_kod už nesedí, clear.
+ * @return int počet shozených
+ */
+function nabidka_brana_reeval($conn, $offer_id, array $opts = []) {
+    $offer_id = (int)$offer_id;
+    if ($offer_id <= 0 || !nabidka_brana_tables_ready($conn)) {
+        return 0;
+    }
+    $q = mysqli_query($conn, "SELECT * FROM pozadavky_nabidky WHERE id = $offer_id LIMIT 1");
+    $off = $q ? mysqli_fetch_assoc($q) : null;
+    if (!$off) {
+        return 0;
+    }
+    $sql = "SELECT d.kod, d.rule_kod
+            FROM nabidka_brana b
+            JOIN nabidka_brana_def d ON d.id = b.id_brana
+            WHERE b.id_nabidka = $offer_id AND d.rule_kod IS NOT NULL AND d.rule_kod != ''";
+    $qr = mysqli_query($conn, $sql);
+    $cleared = 0;
+    while ($qr && ($row = mysqli_fetch_assoc($qr))) {
+        if (!nabidka_brana_rule_ok($row['rule_kod'], $off)) {
+            $r = nabidka_brana_clear($conn, $offer_id, $row['kod'], [
+                'id_user' => $opts['id_user'] ?? null,
+                'duvod' => $opts['duvod'] ?? ('reeval fail:' . $row['rule_kod']),
+            ]);
+            if (!empty($r['ok'])) {
+                $cleared++;
+            }
+        }
+    }
+    return $cleared;
 }
 
 /**
@@ -133,9 +418,44 @@ function nabidka_can(array $off, $action, array $perms = []) {
         case 'dohnat_vzorek_mame':
             return $can_nakup && $g['vzorek_mame'] && !$g['ko'] && !$g['led'];
 
+        case 'cena_ok':
+            // Vývoj / admin: má cenu, ne KO/led, ještě není platné cena_ok
+            $is_vyvoj = !empty($perms['is_vyvoj']) || !empty($_SESSION['vyvoj']);
+            $is_adm = !empty($perms['is_adm']) || !empty($_SESSION['adm']);
+            if (!$is_vyvoj && !$is_adm) {
+                return false;
+            }
+            if ($g['ko'] || $g['led'] || $g['cena_ok']) {
+                return false;
+            }
+            return !empty($g['has_price']);
+
         default:
             return false;
     }
+}
+
+/**
+ * Poslední lidská poznámka z poznamka_cena (ne systémové řádky).
+ */
+function nabidka_brana_last_human_note($poznamka_cena) {
+    $text = trim((string)$poznamka_cena);
+    if ($text === '') {
+        return '';
+    }
+    $lines = preg_split('/\r\n|\r|\n/', $text) ?: [];
+    for ($i = count($lines) - 1; $i >= 0; $i--) {
+        $line = trim($lines[$i]);
+        if ($line === '' || strpos($line, '⚙️') !== false || stripos($line, 'Systém') !== false) {
+            continue;
+        }
+        // "[Jméno - 8.12. 10:20]: text"
+        if (preg_match('/^\[.+?\]:\s*(.+)$/u', $line, $m)) {
+            return trim($m[1]);
+        }
+        return $line;
+    }
+    return '';
 }
 
 /**
@@ -235,6 +555,24 @@ function nabidka_gates_price_edit_sql($conn) {
 }
 
 /**
+ * Po úpravě ceny: shodit relační bránu cena_ok (+ log) a re-eval pravidel.
+ * Volat z ajax_update_offer po úspěšném UPDATE.
+ */
+function nabidka_brana_after_price_edit($conn, $offer_id, array $opts = []) {
+    $offer_id = (int)$offer_id;
+    if ($offer_id <= 0) {
+        return;
+    }
+    if (nabidka_brana_tables_ready($conn)) {
+        nabidka_brana_clear($conn, $offer_id, 'cena_ok', [
+            'id_user' => $opts['id_user'] ?? ($_SESSION['uid'] ?? null),
+            'duvod' => $opts['duvod'] ?? 'úprava ceny — znovu CENA OK',
+        ]);
+        nabidka_brana_reeval($conn, $offer_id, $opts);
+    }
+}
+
+/**
  * Dual-write: nastav bránu + přepočti id_status z aktuálního řádku po změně.
  * Volá se po workflow akcích.
  */
@@ -294,29 +632,54 @@ function nabidka_gates_set($conn, $offer_id, array $sets, array $row_hint = []) 
  * Synchronizace bran ze statusu po workflow kroku (dual-write).
  */
 function nabidka_gates_sync_from_status($conn, $offer_id, $new_status) {
-    if (!nabidka_gates_has_columns($conn)) {
-        return false;
-    }
     $offer_id = (int)$offer_id;
     $st = (int)$new_status;
     $rank = nabidka_workflow_status_rank($st);
 
-    $sets = [
-        'gate_cena_ok' => ($st !== 2 && $st !== STATUS_NABIDKA_BEZ_CENY && $st !== STATUS_VZOREK_MA && $rank >= 30) ? 1 : 0,
-        'gate_tds_ok' => ($rank >= 50) ? 1 : 0,
-        'gate_nutri_ok' => ($rank >= 60) ? 1 : 0,
-        'gate_objednano' => ($rank >= 70) ? 1 : 0,
-        'gate_test1_ok' => ($st === STATUS_TEST1_OK || $rank >= 90) ? 1 : 0,
+    $want = [
+        'cena_ok' => ($st !== 2 && $st !== STATUS_NABIDKA_BEZ_CENY && $st !== STATUS_VZOREK_MA && $rank >= 30),
+        'tds_ok' => ($rank >= 50),
+        'nutri_ok' => ($rank >= 60),
+        'objednano' => ($rank >= 70),
+        'test1_ok' => ($st === STATUS_TEST1_OK || $rank >= 90),
     ];
-    // Monotónní: necháme OR s existujícími (nesnižovat tds/nutri při sync ze statusu 3 po CENA OK)
+
+    // Relační vazby: monotónní set (nesnižovat tds/nutri při CENA OK), clear jen cena_ok při návratu na 2
+    if (nabidka_brana_tables_ready($conn)) {
+        if ($st === 2 || $st === STATUS_NABIDKA_BEZ_CENY || $st === STATUS_VZOREK_MA) {
+            nabidka_brana_clear($conn, $offer_id, 'cena_ok', ['duvod' => 'sync status ' . $st]);
+        }
+        foreach ($want as $kod => $on) {
+            if ($kod === 'cena_ok') {
+                if ($on) {
+                    nabidka_brana_set($conn, $offer_id, 'cena_ok', ['duvod' => 'sync status ' . $st]);
+                }
+                continue;
+            }
+            if ($on) {
+                nabidka_brana_set($conn, $offer_id, $kod, ['duvod' => 'sync status ' . $st]);
+            }
+        }
+    }
+
+    if (!nabidka_gates_has_columns($conn)) {
+        return nabidka_brana_tables_ready($conn);
+    }
+
+    $sets = [
+        'gate_cena_ok' => $want['cena_ok'] ? 1 : 0,
+        'gate_tds_ok' => $want['tds_ok'] ? 1 : 0,
+        'gate_nutri_ok' => $want['nutri_ok'] ? 1 : 0,
+        'gate_objednano' => $want['objednano'] ? 1 : 0,
+        'gate_test1_ok' => $want['test1_ok'] ? 1 : 0,
+    ];
     $q = mysqli_query($conn, "SELECT gate_cena_ok, gate_tds_ok, gate_nutri_ok, gate_objednano, gate_test1_ok
                               FROM pozadavky_nabidky WHERE id = $offer_id LIMIT 1");
     $cur = $q ? mysqli_fetch_assoc($q) : null;
     if ($cur) {
         foreach ($sets as $col => $val) {
-            // Při CENA OK (3) z ceny: nastavit cena_ok=1, ale NESNÍŽIT vyšší brány
             if ($col === 'gate_cena_ok') {
-                continue; // explicit níže
+                continue;
             }
             if ((int)($cur[$col] ?? 0) === 1) {
                 $sets[$col] = 1;

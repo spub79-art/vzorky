@@ -158,8 +158,26 @@ function renderOfferActionButtons(array $p, array $ctx) {
         <button class="<?= $btn ?> btn-danger btn-prompt-reason" data-id="<?= $p_id ?>" data-status="7">TEST KO</button>
     <?php endif; ?>
 
-    <?php if ($p_status_id == 2 && ($is_vyvoj || $is_adm)): ?>
-        <button class="<?= $btn ?> btn-success btn-prompt-qty-note" data-id="<?= $p_id ?>" data-status="3">CENA OK</button>
+    <?php
+    // CENA OK: podle bran (má cenu, neplatné cena_ok), ne jen id_status==2
+    $conn_br = $GLOBALS['conn'] ?? null;
+    $off_for_cena = ($conn_br && function_exists('nabidka_brana_attach'))
+        ? nabidka_brana_attach($conn_br, $p)
+        : $p;
+    $can_cena_ok = function_exists('nabidka_can')
+        ? nabidka_can($off_for_cena, 'cena_ok', ['is_vyvoj' => $is_vyvoj, 'is_adm' => $is_adm])
+        : ($p_status_id == 2 && ($is_vyvoj || $is_adm));
+    if ($can_cena_ok):
+        $prefill_qty = trim((string)($p['pozadovane_mnozstvi'] ?? ''));
+        $prefill_note = function_exists('nabidka_brana_last_human_note')
+            ? nabidka_brana_last_human_note($poznamka_cena)
+            : '';
+    ?>
+        <button class="<?= $btn ?> btn-success btn-prompt-qty-note"
+            data-id="<?= $p_id ?>"
+            data-status="3"
+            data-qty="<?= htmlspecialchars($prefill_qty, ENT_QUOTES) ?>"
+            data-note="<?= htmlspecialchars($prefill_note, ENT_QUOTES) ?>">CENA OK</button>
         <?php if (empty($p['wf_delegace_komu']) || !function_exists('wf_delegace_is_active') || !wf_delegace_is_active($p)): ?>
         <button class="<?= $btn ?> btn-warning btn-wf-delegace" data-id="<?= $p_id ?>" data-komu="nakup" title="Cena/parametr — předat bez KO">
             <i class="glyphicon glyphicon-share-alt"></i> Předat — jiný důvod

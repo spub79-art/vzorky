@@ -150,14 +150,33 @@ if ($id > 0) {
         die('Chyba DB při ukládání nabídky: ' . mysqli_error($conn));
     }
 
-    // Dual-write bran + po CENA OK případně skok vpřed (zachované tds/nutri)
+    // Dual-write bran + po CENA OK skok vpřed (zachované tds/nutri ve vazbě)
     if ($status !== 'no_change') {
         $new_st_gate = (int)$status;
+        $uid_gate = !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : null;
+
+        if ($new_st_gate === 3 && nabidka_brana_tables_ready($conn)) {
+            $set_r = nabidka_brana_set($conn, $id, 'cena_ok', [
+                'id_user' => $uid_gate,
+                'duvod' => 'CENA OK',
+            ]);
+            if (empty($set_r['ok'])) {
+                ob_end_clean();
+                $why = $set_r['reason'] ?? 'fail';
+                if ($why === 'rule_fail') {
+                    die('Nelze CENA OK — cena nesplňuje pravidlo brány (' . ($set_r['rule'] ?? '') . ').');
+                }
+                die('Nelze CENA OK — brána se nepodařila nastavit (' . $why . ').');
+            }
+        }
+
         nabidka_gates_sync_from_status($conn, $id, $new_st_gate);
-        if ($new_st_gate === 3 && nabidka_gates_has_columns($conn)) {
+
+        if ($new_st_gate === 3) {
             $q_full = mysqli_query($conn, "SELECT * FROM pozadavky_nabidky WHERE id = $id LIMIT 1");
             $full = $q_full ? mysqli_fetch_assoc($q_full) : null;
             if ($full) {
+                $full = nabidka_brana_attach($conn, $full);
                 $g_now = nabidka_gates_from_row($full);
                 $g_now['cena_ok'] = true;
                 $g_now['has_price'] = ((float)($full['cena_nabidka'] ?? 0) > 0);
